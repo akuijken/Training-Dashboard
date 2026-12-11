@@ -1,5 +1,8 @@
+// Tekst voor grafieken waarvoor nog te weinig trainingen beschikbaar zijn.
 const EMPTY='<div class="empty">Too few workouts in this period to display this chart.</div>';
 
+/* Periodefilters en hulpfuncties voor selecties en tellingen. */
+// Bepaal de zichtbare weken en de grenzen van de gekozen periode.
 function layout(period=state.period){
   const last=weekStart(rows[rows.length-1].d),first=weekStart(rows[0].d);
   const span=Math.round((last-first)/MS_WEEK)+1;
@@ -8,13 +11,18 @@ function layout(period=state.period){
   const weeks=[];for(let i=n-1;i>=0;i--)weeks.push(addDays(last,-7*i));
   return {last,n,weeks,start:weeks[0],end:addDays(last,7),capped:want>span,first};
 }
+// Controleer of een activiteit bij de gekozen sport hoort.
 function inSport(r,sport){return sport==='all'||r.g===sport}
+// Kies activiteiten binnen een datumreeks en sportgroep.
 function pick(a,b,sport){return rows.filter(r=>r.d>=a&&r.d<b&&inSport(r,sport))}
+// Tel aantallen, afstand, tijd en calorieën bij elkaar op.
 function sum(list){return list.reduce((t,r)=>({c:t.c+1,km:t.km+(r.km||0),sec:t.sec+(r.sec||0),kcal:t.kcal+(r.kcal||0)}),{c:0,km:0,sec:0,kcal:0})}
+// Geef de sporten terug die voor de huidige selectie meetellen.
 function sportGroups(){return state.sport==='all'?PRESENT:[state.sport]}
 
-/* tooltip */
+/* Tooltip bij grafiekpunten. */
 const tip=$('tip');
+// Toon de tooltip naast de aanwijzer en houd hem binnen beeld.
 function showTip(e){
   const el=e.target.closest&&e.target.closest('[data-tip]');
   if(!el){tip.style.display='none';return}
@@ -29,7 +37,8 @@ document.addEventListener('pointermove',showTip);
 document.addEventListener('pointerdown',showTip);
 document.addEventListener('pointerleave',()=>{tip.style.display='none'});
 
-/* KPI */
+/* Kerncijfers boven de grafieken. */
+// Bereken de cijfers en vergelijking met de vorige periode.
 function drawKpis(){
   const L=layout(),cur=sum(pick(L.start,L.end,state.sport));
   const prevStart=addDays(L.start,-7*L.n);
@@ -54,18 +63,22 @@ function drawKpis(){
   }).join('');
 }
 
-/* axis helpers */
+/* Hulpfuncties voor assen, schaalverdeling en maandlabels. */
+// Rond de hoogste aswaarde af op een goed leesbaar interval.
 function niceMax(v){
   if(v<=0)return {step:1,max:1};
   const e=Math.pow(10,Math.floor(Math.log10(v/4))),f=v/4/e;
   const s=(f<=1?1:f<=2?2:f<=2.5?2.5:f<=5?5:10)*e;
   return {step:s,max:Math.ceil(v/s)*s};
 }
+// Kies een asinterval dat bij het gewenste aantal labels past.
 function pickStep(range,steps,maxTicks){for(const s of steps)if(range/s<=maxTicks)return s;return steps[steps.length-1]}
+// Teken een staaf met afgeronde bovenhoeken.
 function topRound(x,y,w,h,r){
   r=Math.min(r,w/2,h);
   return `M${x},${y+h}V${y+r}Q${x},${y} ${x+r},${y}H${x+w-r}Q${x+w},${y} ${x+w},${y+r}V${y+h}Z`;
 }
+// Voeg maandnamen toe waar voldoende ruimte op de as is.
 function monthTicks(L,x,H){
   let s='',prevM=-1,lastLab=-99;
   L.weeks.forEach((d,w)=>{
@@ -76,7 +89,8 @@ function monthTicks(L,x,H){
   return s;
 }
 
-/* weekly volume with sport legend toggles */
+/* Week- en dagvolume, inclusief filters en gemiddelden. */
+// Maak de waarden voor de gekozen week- of dagindeling.
 function weekly(){
   const L=layout(),dayView=state.gran==='d';
   let starts;
@@ -89,17 +103,21 @@ function weekly(){
   starts.forEach(w=>{const o={items:[]};ORDER.forEach(g=>{o[g]=0;o['c_'+g]=0});map[ymd(w)]=o});
   pick(L.start,L.end,state.sport).forEach(r=>{
     const k=ymd(dayView?r.d:weekStart(r.d));if(!map[k])return;
+    // Reken tijd om naar uren en zwemafstand van meters naar kilometers.
     map[k][r.g]+=state.metric==='h'?(r.sec||0)/3600:(r.km||0)/(r.g==='swim'?1000:1);
     map[k]['c_'+r.g]++;
     if(dayView)map[k].items.push([r.g,r.title||r.type]);
   });
   return {L,data:starts.map(w=>({w,...map[ymd(w)]}))};
 }
+// Geef de meeteenheid terug; formatteer waarden en aantallen voor de grafiek.
 const unitLbl=()=>state.metric==='h'?'hours':'km';
+// Toon een volume met de gekozen eenheid.
 const fmtV=v=>state.metric==='h'?nf1.format(v)+' h':nf1.format(v)+' km';
+// Haal het aantal activiteiten per sportgroep op.
 const cnt=(d,g)=>d['c_'+g];
-/* Rolling average over the previous 4 complete weeks. Totals visible sports;
-   empty weeks count as zero. */
+/* Gemiddelde van de vier voorgaande volledige weken; lege weken tellen als nul. */
+// Bereken weektotalen en voortschrijdende gemiddelden per zichtbare sport.
 function bucketSeries(groups){
   const unit=7,win=4;
   const bk=weekStart;
@@ -109,7 +127,9 @@ function bucketSeries(groups){
   const avg=a=>a.map((_,i)=>i>=win?a.slice(i-win,i).reduce((s,v)=>s+v,0)/win:null);
   return {first:f0,unit,win,ah:avg(h),ak:avg(k)};
 }
+// Kies een leesbaar interval voor de rechteras.
 const niceStep=v=>{if(!(v>0))return 1;const e=Math.pow(10,Math.floor(Math.log10(v))),f=v/e;return (f<=1?1:f<=2?2:f<=2.5?2.5:f<=5?5:10)*e};
+// Toon de sportlegenda als knoppen wanneer meerdere sporten zichtbaar zijn.
 function drawLegend(groups){
   const box=$('weeklyLegend');
   if(groups.length<2){box.innerHTML=groups.map(g=>`<span><i style="background:${GC[g]}"></i>${GL[g]}</span>`).join('');return}
@@ -121,6 +141,7 @@ $('weeklyLegend').addEventListener('click',e=>{
   if(!state.hide[g]&&groups.filter(x=>!state.hide[x]).length<=1)return; /* minstens één sport zichtbaar */
   state.hide[g]=!state.hide[g];save();drawWeekly();
 });
+// Teken staven, gemiddelden, assen en uitleg voor het volumeoverzicht.
 function drawWeekly(){
   const {L,data}=weekly(),box=$('weeklyChart');
   const dayView=state.gran==='d',unit=dayView?1:7,per=dayView?'day':'week',win='4 weeks';
@@ -186,6 +207,7 @@ function drawWeekly(){
     }
   });
   const lineOf=(vals,sc,dash,mark)=>{
+    // Teken gemiddelden met verschillende lijnen voor beide meeteenheden.
     const pts=vals.map((v,i)=>v==null?null:[m.l+(i+0.5)*bw,sc(v)]).filter(Boolean);
     if(pts.length<2)return '';
     const p=pts.map(q=>q[0].toFixed(1)+','+q[1].toFixed(1)).join(' '),e=pts[pts.length-1];
@@ -199,31 +221,38 @@ function drawWeekly(){
   box.innerHTML=s+'</svg>';
 }
 
-/* gedeelde punten voor hardlopen en fietsen */
+/* Gedeelde gegevens en opties voor hardlopen en fietsen. */
+// Herkende buitentypes die meetellen voor de fietssnelheid.
 const OUTDOOR=new Set(['Fietsen','Wegwielrennen','Cycling','Road Cycling','Virtual Ride']);
 let runAll=[],rideAll=[];
+// Selecteer bruikbare loop- en fietstrainingen voor de grafieken.
 function derive(){
 runAll=rows.filter(r=>r.g==='run'&&r.km>=3&&r.sec>0).map(r=>({...r,v:r.sec/r.km})).filter(p=>p.v>=200&&p.v<=510);
 rideAll=rows.filter(r=>OUTDOOR.has(r.type)&&r.km>=15&&r.sec>0).map(r=>({...r,v:r.km/(r.sec/3600)})).filter(p=>p.v>=12&&p.v<=50);
 }
+// Instellingen voor de tempo- en snelheidslijnen en hun tooltips.
 const runO={agg:l=>{const k=l.reduce((t,p)=>t+p.km,0);return k>0?l.reduce((t,p)=>t+p.sec,0)/k:null},fmt:fmtPace,invert:true,step:r=>r>240?60:30,xsteps:[15,30,60],xlabel:'pace (min/km), faster →',invertX:true,half:20,unit:'min/km',
   tip:p=>`<b>${fmtDate(p.d)}</b><br>${esc(p.title)}<br>${nf1.format(p.km)} km · ${fmtPace(p.v)} /km`+(p.hr?`<br>Average heart rate ${p.hr}`:'')};
 const rideO={agg:l=>{const h=l.reduce((t,p)=>t+p.sec,0)/3600;return h>0?l.reduce((t,p)=>t+p.km,0)/h:null},fmt:v=>nf1.format(v),invert:false,step:r=>r>12?4:r>6?2:1,xsteps:[1,2,4,5],xlabel:'speed (km/h), faster →',invertX:false,half:1.5,unit:'km/h',
   tip:p=>`<b>${fmtDate(p.d)}</b><br>${esc(p.title)}<br>${nf1.format(p.km)} km · ${nf1.format(p.v)} km/h`+(p.asc?` · ${nf.format(p.asc)} m ascent`:'')+(p.hr?`<br>Average heart rate ${p.hr}`:'')};
+// Standaardgrenzen die de gebruiker via de invoervelden kan aanpassen.
 let runThresholdSeconds=390,rideThresholdKmh=28;
+// Controleer de invoer voor de looptempo-drempel.
 function updateRunThreshold(){
   const input=$('runPaceThreshold'),match=input.value.trim().match(/^(\d{1,2}):([0-5]\d)$/);
   const error=$('runThresholdError');
   if(!match){runThresholdSeconds=null;input.setAttribute('aria-invalid','true');error.hidden=false;drawCharts();return}
   runThresholdSeconds=Number(match[1])*60+Number(match[2]);input.removeAttribute('aria-invalid');error.hidden=true;drawCharts();
 }
+// Controleer de invoer voor de fietssnelheidsdrempel.
 function updateRideThreshold(){
   const input=$('rideSpeedThreshold'),error=$('rideThresholdError');
   if(!input.validity.valid||!Number.isFinite(input.valueAsNumber)){rideThresholdKmh=null;input.setAttribute('aria-invalid','true');error.hidden=false;drawCharts();return}
   rideThresholdKmh=input.valueAsNumber;input.removeAttribute('aria-invalid');error.hidden=true;drawCharts();
 }
 
-/* x-as zoals in het volumeoverzicht: maanden, jaartallen en een stippellijn bij elke jaarwisseling */
+/* Tijdas met maandnamen, jaartallen en markeringen bij jaarwisselingen. */
+// Teken de tijdas die door de loop- en fietsgrafieken wordt gedeeld.
 function timeAxis(start,end,xAt,m,ih,H){
   let s='';
   const cuts=[start];
@@ -243,11 +272,12 @@ function timeAxis(start,end,xAt,m,ih,H){
   }
   return s;
 }
+// Teken trainingen en een voortschrijdend gemiddelde in de tijd.
 function trend(boxId,all,o){
   const L=layout(state.trendPeriod),box=$(boxId);
   const pts=all.filter(p=>p.d>=L.start&&p.d<L.end);
   if(pts.length<3){box.innerHTML=EMPTY;return}
-  /* Trend line: daily weighted average over the previous 4 weeks or 3 months. */
+  /* Bereken per dag het gewogen gemiddelde over de gekozen terugkijkperiode. */
   const win=state.trendWin==='91'?91:28,DAY=864e5;
   const wl=win===91?'3 months':'4 weeks';
   const lr=rows[rows.length-1].d,lastDay=new Date(lr.getFullYear(),lr.getMonth(),lr.getDate());
@@ -275,7 +305,7 @@ function trend(boxId,all,o){
   s+=timeAxis(L.start,L.end,x,m,ih,H);
   const col=o===runO?'var(--run)':'var(--ride)';
   pts.forEach(p=>{s+=`<circle cx="${x(p.d).toFixed(1)}" cy="${y(p.v).toFixed(1)}" r="4" fill="${col}" stroke="var(--surface)" stroke-width="2" pointer-events="none"/>`});
-  /* trendlijn bovenop de bolletjes */
+  /* Teken de trendlijn boven op de trainingspunten. */
   segs.forEach(sg=>{
     if(sg.length===1){s+=`<circle cx="${x(sg[0][0]).toFixed(1)}" cy="${y(sg[0][1]).toFixed(1)}" r="3" fill="var(--ink)" stroke="var(--surface)" stroke-width="2" pointer-events="none"/>`;return}
     const p=sg.map(q=>x(q[0]).toFixed(1)+','+y(q[1]).toFixed(1)).join(' ');
@@ -286,6 +316,7 @@ function trend(boxId,all,o){
   box.innerHTML=s+'</svg>';
 }
 
+// Teken hartslag tegenover tempo of snelheid voor de gekozen periode.
 function scatter(boxId,all,o){
   const L=layout(state.trendPeriod),box=$(boxId);
   const pts=all.filter(p=>p.d>=L.start&&p.d<L.end&&p.hr>0);
@@ -295,6 +326,7 @@ function scatter(boxId,all,o){
   const xs=pts.map(p=>p.v),xr=Math.max(...xs)-Math.min(...xs),xstep=pickStep(xr,o.xsteps,6);
   const xlo=Math.floor(Math.min(...xs)/xstep)*xstep,xhi=Math.ceil(Math.max(...xs)/xstep)*xstep;
   const hs=pts.map(p=>p.hr),ylo=Math.floor((Math.min(...hs)-2)/10)*10,yhi=Math.ceil((Math.max(...hs)+2)/10)*10;
+  // Keer de horizontale as om voor tempo, zodat sneller rechts staat.
   const x=v=>m.l+(o.invertX?(xhi-v):(v-xlo))/(xhi-xlo)*iw,y=h=>m.t+ih-(h-ylo)/(yhi-ylo)*ih;
   let s=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Average heart rate versus ${o.unit}, colored by recency">`;
   for(let h=ylo;h<=yhi;h+=10){
@@ -304,6 +336,7 @@ function scatter(boxId,all,o){
   s+=`<text x="${m.l-6}" y="${m.t-1}" text-anchor="end" style="font-size:10px">HS</text>`;
   for(let v=xlo;v<=xhi+1e-9;v+=xstep)s+=`<text x="${x(v)}" y="${m.t+ih+15}" text-anchor="middle">${o.fmt(v)}</text>`;
   s+=`<text x="${W-m.r}" y="${H-4}" text-anchor="end">${o.xlabel}</text>`;
+  // Kleur punten op volgorde van oud naar nieuw.
   pts.forEach((p,i)=>{
     const b=Math.min(3,Math.floor(i/pts.length*4)),cx=x(p.v).toFixed(1),cy=y(p.hr).toFixed(1);
     s+=`<circle cx="${cx}" cy="${cy}" r="4" fill="var(--b${b+1})" stroke="var(--surface)" stroke-width="2"/>`;
@@ -312,7 +345,8 @@ function scatter(boxId,all,o){
   box.innerHTML=s+'</svg>';
 }
 
-/* hartslag in een vast tempo-/snelheidsvak: laatste 90 dagen tegenover de 90 dagen daarvoor */
+/* Vergelijk hartslag bij een vast tempo- of snelheidsvak tussen twee perioden. */
+// Vergelijk de gemiddelde hartslag bij een vergelijkbaar tempo of snelheid.
 function bandSummary(all,o){
   const lastD=rows[rows.length-1].d,d90=addDays(lastD,-90),d180=addDays(lastD,-180),d365=addDays(lastD,-365);
   const yr=all.filter(p=>p.d>=d365&&p.hr>0);
@@ -327,17 +361,20 @@ function bandSummary(all,o){
   return `At ${rng} ${o.unit}: average <b>${nf.format(ha)}</b> bpm in the last 90 days (${a.length} workouts), compared with <b>${nf.format(hb)}</b> bpm in the previous 90 days (${b.length}). ${t}.${Math.min(a.length,b.length)<5?' Note: few workouts in one of the periods, so this is indicative.':''}`;
 }
 
-/* heatmap: alle jaren, horizontaal scrollbaar, met jaarwisselingen */
+/* Trainingsdagen als scrollbare kalender met markeringen per jaar. */
 const HLEV=[0.5,1,2,3.5];
+// Zet trainingsduur om naar een van de zes kleursterktes.
 function lev(h){return h<=0?0:h<=HLEV[0]?1:h<=HLEV[1]?2:h<=HLEV[2]?3:h<=HLEV[3]?4:5}
 let heatFresh=true;
 const HEAT={n:1,l:30,col:15};
+// Werk de jaaraanduiding bij op basis van de zichtbare kalender.
 function updHeatYear(){
   const box=$('heatChart'),first=weekStart(rows[0].d);
   const at=px=>addDays(first,7*Math.min(HEAT.n-1,Math.max(0,Math.floor((px-HEAT.l)/HEAT.col)))+3).getFullYear();
   const y1=at(box.scrollLeft+HEAT.l),y2=at(box.scrollLeft+Math.max(box.clientWidth,HEAT.l)-10);
   $('heatYear').textContent='Visible: '+(y1===y2?y1:y1+' and '+y2);
 }
+// Bouw de kalender op met trainingen, tooltips en jaargrenzen.
 function drawHeat(){
   const first=weekStart(rows[0].d),last=weekStart(rows[rows.length-1].d);
   const n=Math.round((last-first)/MS_WEEK)+1,end=addDays(last,7);
@@ -381,9 +418,11 @@ function drawHeat(){
   if(heatFresh){box.scrollLeft=box.scrollWidth;heatFresh=false}else box.scrollLeft=prev;
   updHeatYear();
 }
+// Toon de legenda met de kleursterktes van de kalender.
 function drawHeatLegend(){
   $('heatLegend').innerHTML='<span>Less</span>'+[0,1,2,3,4,5].map(i=>`<span><i style="background:${i?`var(--h${i})`:'var(--grid)'}"></i></span>`).join('')+'<span>More</span>';
 }
+// Toon de sportknoppen waarmee sporten in de kalender aan of uit gaan.
 function drawHeatSportLegend(groups){
   const box=$('heatSportLegend');
   box.hidden=groups.length<2;
@@ -397,6 +436,7 @@ $('heatSportLegend').addEventListener('click',e=>{
 });
 $('heatChart').addEventListener('scroll',updHeatYear);
 
+// Werk alle grafieken bij en pas de tempo- en snelheidsfilters toe.
 function drawCharts(){
   if(!rows.length)return;
   const lt=state.trendWin==='91'?'3-month average':'4-week average';

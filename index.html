@@ -6,6 +6,7 @@
 
 
 <div class="wrap">
+  <!-- Upload, algemene periodekeuze en sportfilters. -->
   <header>
     <div>
       <h1>My Training Dashboard</h1>
@@ -43,10 +44,13 @@
       </div>
     </div>
   </header>
+  <!-- Hier verschijnen uploadmeldingen en foutmeldingen. -->
   <p class="msg" id="csvMsg" role="status" aria-live="polite">Upload a Garmin or Hevy CSV file to display your charts.</p>
 
+  <!-- Kerncijfers voor de huidige selectie. -->
   <section class="kpis" id="kpis" aria-label="Key figures"></section>
 
+  <!-- Trainingsvolume per week of dag, met gemiddelden en sportfilters. -->
   <section class="card">
     <div class="ch">
       <div>
@@ -69,6 +73,7 @@
     <div class="chart" id="weeklyChart"></div>
   </section>
 
+  <!-- Gedeelde periodekeuze voor de vier loop- en fietsgrafieken. -->
   <section class="card">
     <div class="ch">
       <div>
@@ -89,6 +94,7 @@
     </div>
   </section>
 
+  <!-- Hardlooptempo en hartslag bij een vergelijkbaar tempo. -->
   <div class="pair">
     <section class="card">
       <div class="ch">
@@ -121,6 +127,7 @@
     </section>
   </div>
 
+  <!-- Fietssnelheid en hartslag bij een vergelijkbare snelheid. -->
   <div class="pair">
     <section class="card">
       <div class="ch">
@@ -153,6 +160,7 @@
     </section>
   </div>
 
+  <!-- Trainingsdagen per sport in een scrollbare jaarkalender. -->
   <section class="card">
     <div class="ch">
       <div>
@@ -165,10 +173,12 @@
     <div class="scroll chart" id="heatChart"></div>
   </section>
 
+  <!-- Toelichting bij de gebruikte gegevens. -->
   <p class="foot">Source: uploaded Garmin or Hevy CSV files. Training Stress Score is 0 in Garmin exports for every activity and is therefore not used. Incident detections and meditation are excluded.</p>
 </div>
 <div class="tip" id="tip" role="tooltip"></div>
 
+<!-- Laad eerst gegevensfuncties, daarna grafieken en ten slotte de bediening. -->
 <script src="js/data.js"></script>
 <script src="js/charts.js"></script>
 <script src="js/app.js"></script>
