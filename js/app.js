@@ -22,9 +22,22 @@ function srcText(){
   }
   return s;
 }
+// Vul suggesties voor oefeningen uit de Hevy-export.
+function syncStrengthExercises(){
+  const workoutsByExercise=new Map();
+  HEVY_SETS.forEach(set=>{
+    if(!set.exercise)return;
+    if(!workoutsByExercise.has(set.exercise))workoutsByExercise.set(set.exercise,new Set());
+    workoutsByExercise.get(set.exercise).add(set.d.getTime());
+  });
+  const names=[...workoutsByExercise.keys()].sort((a,b)=>
+    workoutsByExercise.get(b).size-workoutsByExercise.get(a).size||a.localeCompare(b)
+  );
+  $('strengthExercises').innerHTML=names.map(name=>`<option value="${esc(name)}">`).join('');
+}
 // Werk de pagina bij zodra er nieuwe activiteiten zijn ingelezen.
 function applyData(nr,src){
-  rows=nr;SRC=src||{name:null,at:0};derive();PRESENT=ORDER.filter(g=>rows.some(r=>r.g===g));if(state.sport!=='all'&&!PRESENT.includes(state.sport))state.sport='all';
+  rows=nr;SRC=src||{name:null,at:0};syncStrengthExercises();derive();PRESENT=ORDER.filter(g=>rows.some(r=>r.g===g));if(state.sport!=='all'&&!PRESENT.includes(state.sport))state.sport='all';
   document.body.classList.add('has-data');
   $('csvMsg').hidden=true;
   $('sportSeg').querySelectorAll('button').forEach(b=>{b.hidden=b.dataset.v==='other'&&!PRESENT.includes('other');b.setAttribute('aria-pressed',b.dataset.v===state.sport)});
@@ -49,8 +62,8 @@ function loadFile(file,kind){
       if(kind==='garmin'&&isHevy)throw new Error('This is a Hevy file. Use the "Hevy CSV" button.');
       if(kind==='hevy'&&!isHevy)throw new Error('This does not appear to be a Hevy file. Use "Garmin CSV" for Garmin exports.');
       if(isHevy){
-        const arr=hevyToRows(text);
-        HEVY=arr;HSRC={name:file.name,at:Date.now()};
+        const parsed=hevyToRows(text);
+        HEVY=parsed.rows;HEVY_SETS=parsed.sets;HSRC={name:file.name,at:Date.now()};
         refresh();
       }else{
         const arr=csvToRows(text);
@@ -86,11 +99,13 @@ function bind(id,key){
 // Teken de kerncijfers en alle grafieken opnieuw.
 function render(){drawKpis();drawCharts();drawHeat()}
 // Koppel de zichtbare filtergroepen aan hun instellingen.
-bind('periodSeg','period');bind('trendPeriodSeg','trendPeriod');bind('sportSeg','sport');bind('metricSeg','metric');bind('granSeg','gran');bind('paceWin','trendWin');bind('speedWin','trendWin');
+bind('periodSeg','period');bind('trendPeriodSeg','trendPeriod');bind('sportSeg','sport');bind('metricSeg','metric');bind('granSeg','gran');bind('paceWin','trendWin');bind('speedWin','trendWin');bind('strengthWin','trendWin');
 // Werk de grafieken bij wanneer een drempel of filter verandert.
 ['excludeSlowRuns','excludeSlowRides'].forEach(id=>$(id).addEventListener('change',drawCharts));
 $('runPaceThreshold').addEventListener('change',updateRunThreshold);
 $('rideSpeedThreshold').addEventListener('change',updateRideThreshold);
+$('strengthExercise').addEventListener('input',drawCharts);
+$('strengthMinKg').addEventListener('input',updateStrengthThreshold);
 drawHeatLegend();
 // Toon de uploadinstructie zolang er nog geen gegevens zijn geladen.
 (function(){

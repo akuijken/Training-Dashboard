@@ -110,7 +110,7 @@ function csvToRows(text){
 }
 
 // Bewaar de herkomst en rijen van beide uploads.
-let SRC={name:null,at:0},GARMIN=[],HEVY=[],HSRC=null,MERGE={hevy:0,over:0,kept:0};
+let SRC={name:null,at:0},GARMIN=[],HEVY=[],HEVY_SETS=[],HSRC=null,MERGE={hevy:0,over:0,kept:0};
 
 /* Hevy: groepeer de regels per set eerst tot één training. */
 // Maandafkortingen die in Hevy-datums kunnen voorkomen.
@@ -131,22 +131,28 @@ function hevyToRows(text){
   const tb=parseCSV(text);
   if(tb.length<2)throw new Error('The file contains no workouts.');
   const head=tb[0].map(h=>h.trim()),ix={};
-  ['title','start_time','end_time','set_type'].forEach(k=>ix[k]=head.indexOf(k));
-  ['title','start_time','end_time'].forEach(k=>{if(ix[k]<0)throw new Error('This does not appear to be a Hevy export: required column "'+k+'" is missing.')});
+  ['title','start_time','end_time','exercise_title','weight_kg','set_type'].forEach(k=>ix[k]=head.indexOf(k));
+  ['title','start_time','end_time','exercise_title','weight_kg'].forEach(k=>{if(ix[k]<0)throw new Error('This does not appear to be a Hevy export: required column "'+k+'" is missing.')});
   const map=new Map();
+  const exerciseSets=[];
   for(let i=1;i<tb.length;i++){
     const r=tb[i],st=hevyDate(r[ix.start_time]);if(!st)continue;
     const key=(r[ix.title]||'')+'|'+r[ix.start_time];
     let w=map.get(key);
     if(!w){w={title:(r[ix.title]||'Strength Workout').trim(),s:st,e:hevyDate(r[ix.end_time]),sets:0};map.set(key,w)}
     if(ix.set_type<0||(r[ix.set_type]||'').trim()!=='warmup')w.sets++;
+    const exercise=(r[ix.exercise_title]||'').trim(),weightText=(r[ix.weight_kg]||'').trim();
+    if(exercise){
+      const weight=weightText===''||weightText==='--'?null:parseFloat(weightText.replace(/[,']/g,''));
+      exerciseSets.push({d:st,exercise,weight:Number.isFinite(weight)&&weight>=0?weight:null});
+    }
   }
   const out=[...map.values()].map(w=>{
     const sec=w.e&&w.e>=w.s?Math.round((w.e-w.s)/1000):null;
     return [localStr(w.s),'strength','Strength Workout',w.title+' · '+w.sets+' sets',0,sec,null,null,null,null,null];
   }).sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0);
   if(!out.length)throw new Error('Er zijn geen trainingen met een herkenbare datum in dit bestand.');
-  return out;
+  return {rows:out,sets:exerciseSets};
 }
 /* Hevy is leidend voor krachttraining; Garmin vult alleen ontbrekende datums aan. */
 

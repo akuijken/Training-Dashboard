@@ -158,9 +158,9 @@ function drawWeekly(){
   al.innerHTML='<span><svg width="24" height="8" aria-hidden="true"><line x1="0" x2="24" y1="4" y2="4" stroke="var(--ink)" stroke-width="2.5"/></svg>Average hours per week</span><span><svg width="24" height="8" aria-hidden="true"><line x1="0" x2="24" y1="4" y2="4" stroke="var(--ink)" stroke-width="2.5" stroke-dasharray="7 3"/></svg>Average kilometers per week</span><span>Rolling average for the previous '+win+', with all visible sports combined. The alternate measure is shown on the right axis ('+(state.metric==='h'?'km':'hours')+').</span>';
   const W=Math.max(300,box.clientWidth),H=278,m={l:40,r:42,t:18,b:42};
   const iw=W-m.l-m.r,ih=H-m.t-m.b,n=data.length,bw=iw/n;
-  const ny=niceMax(Math.max(...totals,...sameAvg.filter(v=>v!=null),0.1)),y=v=>m.t+ih-v/ny.max*ih;
+  const ny=niceMax(Math.max(...totals,...sameAvg.filter(v=>v!=null),0.1)*1.05),y=v=>m.t+ih-v/ny.max*ih;
   const divs=Math.max(1,Math.round(ny.max/ny.step)),oMax=Math.max(0,...otherAvg.filter(v=>v!=null));
-  const stepR=niceStep(oMax/divs),maxR=stepR*divs,yR=v=>m.t+ih-v/maxR*ih;
+  const stepR=niceStep(oMax*1.05/divs),maxR=stepR*divs,yR=v=>m.t+ih-v/maxR*ih;
   let s=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Volume per ${per}, stacked by sport">`;
   for(let v=0;v<=ny.max+1e-9;v+=ny.step){
     s+=`<line x1="${m.l}" x2="${W-m.r}" y1="${y(v)}" y2="${y(v)}" stroke="${v===0?'var(--axis)':'var(--grid)'}" stroke-width="1"/>`;
@@ -224,19 +224,28 @@ function drawWeekly(){
 /* Gedeelde gegevens en opties voor hardlopen en fietsen. */
 // Herkende buitentypes die meetellen voor de fietssnelheid.
 const OUTDOOR=new Set(['Fietsen','Wegwielrennen','Cycling','Road Cycling','Virtual Ride']);
-let runAll=[],rideAll=[];
-// Selecteer bruikbare loop- en fietstrainingen voor de grafieken.
+let runAll=[],rideAll=[],strengthAll=[];
+// Selecteer bruikbare loop-, fiets- en krachttrainingen voor de grafieken.
 function derive(){
 runAll=rows.filter(r=>r.g==='run'&&r.km>=3&&r.sec>0).map(r=>({...r,v:r.sec/r.km})).filter(p=>p.v>=200&&p.v<=510);
 rideAll=rows.filter(r=>OUTDOOR.has(r.type)&&r.km>=15&&r.sec>0).map(r=>({...r,v:r.km/(r.sec/3600)})).filter(p=>p.v>=12&&p.v<=50);
+const byDayExercise=new Map();
+HEVY_SETS.forEach(set=>{
+  if(!set.exercise||!Number.isFinite(set.weight))return;
+  const d=new Date(set.d.getFullYear(),set.d.getMonth(),set.d.getDate()),key=ymd(d)+'|'+set.exercise,prev=byDayExercise.get(key);
+  if(!prev||set.weight>prev.v)byDayExercise.set(key,{d,exercise:set.exercise,v:set.weight});
+});
+strengthAll=[...byDayExercise.values()].sort((a,b)=>a.d-b.d||a.exercise.localeCompare(b.exercise));
 }
 // Instellingen voor de tempo- en snelheidslijnen en hun tooltips.
 const runO={agg:l=>{const k=l.reduce((t,p)=>t+p.km,0);return k>0?l.reduce((t,p)=>t+p.sec,0)/k:null},fmt:fmtPace,invert:true,step:r=>r>240?60:30,xsteps:[15,30,60],xlabel:'pace (min/km), faster →',invertX:true,half:20,unit:'min/km',
   tip:p=>`<b>${fmtDate(p.d)}</b><br>${esc(p.title)}<br>${nf1.format(p.km)} km · ${fmtPace(p.v)} /km`+(p.hr?`<br>Average heart rate ${p.hr}`:'')};
 const rideO={agg:l=>{const h=l.reduce((t,p)=>t+p.sec,0)/3600;return h>0?l.reduce((t,p)=>t+p.km,0)/h:null},fmt:v=>nf1.format(v),invert:false,step:r=>r>12?4:r>6?2:1,xsteps:[1,2,4,5],xlabel:'speed (km/h), faster →',invertX:false,half:1.5,unit:'km/h',
   tip:p=>`<b>${fmtDate(p.d)}</b><br>${esc(p.title)}<br>${nf1.format(p.km)} km · ${nf1.format(p.v)} km/h`+(p.asc?` · ${nf.format(p.asc)} m ascent`:'')+(p.hr?`<br>Average heart rate ${p.hr}`:'')};
+const strengthO={agg:l=>l.length?mean(l.map(p=>p.v)):null,fmt:v=>nf1.format(v),invert:false,step:r=>niceStep(r/4),color:'var(--strength)',axisUnit:'kg',ariaLabel:'Maximum lifted weight per day with rolling average',minPts:1,
+  tip:p=>`<b>${fmtDate(p.d)}</b><br>${esc(p.exercise)}<br>Maximum weight ${nf1.format(p.v)} kg`};
 // Standaardgrenzen die de gebruiker via de invoervelden kan aanpassen.
-let runThresholdSeconds=390,rideThresholdKmh=28;
+let runThresholdSeconds=390,rideThresholdKmh=28,strengthMinKg=0;
 // Controleer de invoer voor de looptempo-drempel.
 function updateRunThreshold(){
   const input=$('runPaceThreshold'),match=input.value.trim().match(/^(\d{1,2}):([0-5]\d)$/);
@@ -249,6 +258,12 @@ function updateRideThreshold(){
   const input=$('rideSpeedThreshold'),error=$('rideThresholdError');
   if(!input.validity.valid||!Number.isFinite(input.valueAsNumber)){rideThresholdKmh=null;input.setAttribute('aria-invalid','true');error.hidden=false;drawCharts();return}
   rideThresholdKmh=input.valueAsNumber;input.removeAttribute('aria-invalid');error.hidden=true;drawCharts();
+}
+// Controleer de minimale gewichtsinvoer voor de krachtgrafiek.
+function updateStrengthThreshold(){
+  const input=$('strengthMinKg'),error=$('strengthMinError');
+  if(!input.validity.valid||!Number.isFinite(input.valueAsNumber)){strengthMinKg=null;input.setAttribute('aria-invalid','true');error.hidden=false;drawCharts();return}
+  strengthMinKg=input.valueAsNumber;input.removeAttribute('aria-invalid');error.hidden=true;drawCharts();
 }
 
 /* Tijdas met maandnamen, jaartallen en markeringen bij jaarwisselingen. */
@@ -276,7 +291,7 @@ function timeAxis(start,end,xAt,m,ih,H){
 function trend(boxId,all,o){
   const L=layout(state.trendPeriod),box=$(boxId);
   const pts=all.filter(p=>p.d>=L.start&&p.d<L.end);
-  if(pts.length<3){box.innerHTML=EMPTY;return}
+  if(pts.length<(o.minPts||3)){box.innerHTML=EMPTY;return}
   /* Bereken per dag het gewogen gemiddelde over de gekozen terugkijkperiode. */
   const win=state.trendWin==='91'?91:28,DAY=864e5;
   const wl=win===91?'3 months':'4 weeks';
@@ -293,17 +308,19 @@ function trend(boxId,all,o){
   const W=Math.max(280,box.clientWidth),H=250,m={l:40,r:8,t:10,b:42};
   const iw=W-m.l-m.r,ih=H-m.t-m.b;
   const vs=pts.map(p=>p.v).concat(segs.flat().map(q=>q[1])),lo=Math.min(...vs),hi=Math.max(...vs),step=o.step(hi-lo);
-  const y0=Math.floor((lo-step*0.25)/step)*step,y1=Math.ceil((hi+step*0.25)/step)*step;
+  const pad=(hi-lo)*0.05||step;
+  const y0=Math.floor((lo-pad)/step)*step,y1=Math.ceil((hi+pad)/step)*step;
   const x=d=>m.l+(d-L.start)/(L.end-L.start)*iw;
   const y=v=>o.invert?m.t+(v-y0)/(y1-y0)*ih:m.t+ih-(v-y0)/(y1-y0)*ih;
-  let s=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Trend per workout with rolling ${wl} average">`;
+  let s=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${o.ariaLabel||`Trend per workout with rolling ${wl} average`}">`;
   for(let v=y0;v<=y1+1e-9;v+=step){
     s+=`<line x1="${m.l}" x2="${W-m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)"/>`;
     s+=`<text x="${m.l-6}" y="${y(v)+4}" text-anchor="end">${o.fmt(v)}</text>`;
   }
+  if(o.axisUnit)s+=`<text x="${m.l+4}" y="${m.t+10}" style="fill:var(--ink2);font-size:10px">${o.axisUnit}</text>`;
   s+=`<line x1="${m.l}" x2="${W-m.r}" y1="${m.t+ih}" y2="${m.t+ih}" stroke="var(--axis)"/>`;
   s+=timeAxis(L.start,L.end,x,m,ih,H);
-  const col=o===runO?'var(--run)':'var(--ride)';
+  const col=o.color||(o===runO?'var(--run)':'var(--ride)');
   pts.forEach(p=>{s+=`<circle cx="${x(p.d).toFixed(1)}" cy="${y(p.v).toFixed(1)}" r="4" fill="${col}" stroke="var(--surface)" stroke-width="2" pointer-events="none"/>`});
   /* Teken de trendlijn boven op de trainingspunten. */
   segs.forEach(sg=>{
@@ -325,11 +342,12 @@ function scatter(boxId,all,o){
   const iw=W-m.l-m.r,ih=H-m.t-m.b;
   const xs=pts.map(p=>p.v),xr=Math.max(...xs)-Math.min(...xs),xstep=pickStep(xr,o.xsteps,6);
   const xlo=Math.floor(Math.min(...xs)/xstep)*xstep,xhi=Math.ceil(Math.max(...xs)/xstep)*xstep;
-  const hs=pts.map(p=>p.hr),ylo=Math.floor((Math.min(...hs)-2)/10)*10,yhi=Math.ceil((Math.max(...hs)+2)/10)*10;
+  const hs=pts.map(p=>p.hr),hlo=Math.min(...hs),hhi=Math.max(...hs),ystep=pickStep(hhi-hlo,[1,2,5,10,20,50,100,200,500],6);
+  const ypad=(hhi-hlo)*0.05||ystep,ylo=Math.floor((hlo-ypad)/ystep)*ystep,yhi=Math.ceil((hhi+ypad)/ystep)*ystep;
   // Keer de horizontale as om voor tempo, zodat sneller rechts staat.
   const x=v=>m.l+(o.invertX?(xhi-v):(v-xlo))/(xhi-xlo)*iw,y=h=>m.t+ih-(h-ylo)/(yhi-ylo)*ih;
   let s=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Average heart rate versus ${o.unit}, colored by recency">`;
-  for(let h=ylo;h<=yhi;h+=10){
+  for(let h=ylo;h<=yhi;h+=ystep){
     s+=`<line x1="${m.l}" x2="${W-m.r}" y1="${y(h)}" y2="${y(h)}" stroke="${h===ylo?'var(--axis)':'var(--grid)'}"/>`;
     s+=`<text x="${m.l-6}" y="${y(h)+4}" text-anchor="end">${h}</text>`;
   }
@@ -440,8 +458,13 @@ $('heatChart').addEventListener('scroll',updHeatYear);
 function drawCharts(){
   if(!rows.length)return;
   const lt=state.trendWin==='91'?'3-month average':'4-week average';
-  ['paceLegTxt','speedLegTxt'].forEach(id=>$(id).textContent=lt);
+  ['paceLegTxt','speedLegTxt','strengthLegTxt'].forEach(id=>$(id).textContent=lt);
   const runs=$('excludeSlowRuns').checked&&runThresholdSeconds!=null?runAll.filter(p=>p.v<runThresholdSeconds):runAll;
   const rides=$('excludeSlowRides').checked&&rideThresholdKmh!=null?rideAll.filter(p=>p.v>rideThresholdKmh):rideAll;
   drawWeekly();trend('paceChart',runs,runO);scatter('runHr',runAll,runO);trend('speedChart',rides,rideO);scatter('rideHr',rideAll,rideO);
+  const name=$('strengthExercise').value.trim(),nameKey=name.toLocaleLowerCase(),strengthBox=$('strengthChart');
+  if(strengthMinKg==null)strengthBox.innerHTML='<div class="empty">Enter a valid minimum weight in kg.</div>';
+  else if(!name)strengthBox.innerHTML='<div class="empty">Type or select an exercise from the Hevy CSV.</div>';
+  else if(!HEVY_SETS.some(set=>set.exercise.toLocaleLowerCase()===nameKey))strengthBox.innerHTML='<div class="empty">No matching exercise was found in the Hevy CSV.</div>';
+  else trend('strengthChart',strengthAll.filter(p=>p.exercise.toLocaleLowerCase()===nameKey&&p.v>=strengthMinKg),strengthO);
 }

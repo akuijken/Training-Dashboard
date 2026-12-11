@@ -14,33 +14,36 @@
       <p class="sub" id="src"></p>
       <p class="sub" id="periodNote" hidden></p>
     </div>
-    <div class="filters">
-      <input id="csvFile" type="file" accept=".csv,text/csv" hidden>
-      <button type="button" class="upload" id="csvBtn">Garmin CSV</button>
-      <input id="hevyFile" type="file" accept=".csv,text/csv" hidden>
-      <button type="button" class="upload" id="hevyBtn">Hevy CSV</button>
-      
-      <div class="seg" role="group" aria-label="Period" id="periodSeg">
-        <button type="button" data-v="4" title="Last 4 weeks">1 month</button>
-        <button type="button" data-v="13">3 months</button>
-        <button type="button" data-v="26">6 months</button>
-        <button type="button" data-v="52">1 year</button>
-        <button type="button" data-v="104">2 years</button>
-        <button type="button" data-v="156">3 years</button>
-        <button type="button" data-v="208">4 years</button>
-        <button type="button" data-v="260">5 years</button>
-        <button type="button" data-v="all">All</button>
+    <div class="header-controls">
+      <div class="upload-row">
+        <input id="csvFile" type="file" accept=".csv,text/csv" hidden>
+        <button type="button" class="upload" id="csvBtn">Garmin CSV</button>
+        <input id="hevyFile" type="file" accept=".csv,text/csv" hidden>
+        <button type="button" class="upload" id="hevyBtn">Hevy CSV</button>
       </div>
-      <div class="seg" role="group" aria-label="Sport" id="sportSeg">
-        <button type="button" data-v="all">All</button>
-        <button type="button" data-v="strength">Strength</button>
-        <button type="button" data-v="run">Running</button>
-        <button type="button" data-v="ride">Cycling</button>
-        <button type="button" data-v="swim">Swimming</button>
-        <button type="button" data-v="walk">Walking/Hiking</button>
-        <button type="button" data-v="soccer">Football</button>
-        <button type="button" data-v="winter">Winter sports</button>
-        <button type="button" data-v="other">Other</button>
+      <div class="filters">
+        <div class="seg" role="group" aria-label="Sport" id="sportSeg">
+          <button type="button" data-v="all">All</button>
+          <button type="button" data-v="strength">Strength</button>
+          <button type="button" data-v="run">Running</button>
+          <button type="button" data-v="ride">Cycling</button>
+          <button type="button" data-v="swim">Swimming</button>
+          <button type="button" data-v="walk">Walking/Hiking</button>
+          <button type="button" data-v="soccer">Football</button>
+          <button type="button" data-v="winter">Winter sports</button>
+          <button type="button" data-v="other">Other</button>
+        </div>
+        <div class="seg" role="group" aria-label="Period" id="periodSeg">
+          <button type="button" data-v="4" title="Last 4 weeks">1 month</button>
+          <button type="button" data-v="13">3 months</button>
+          <button type="button" data-v="26">6 months</button>
+          <button type="button" data-v="52">1 year</button>
+          <button type="button" data-v="104">2 years</button>
+          <button type="button" data-v="156">3 years</button>
+          <button type="button" data-v="208">4 years</button>
+          <button type="button" data-v="260">5 years</button>
+          <button type="button" data-v="all">All</button>
+        </div>
       </div>
     </div>
   </header>
@@ -73,14 +76,14 @@
     <div class="chart" id="weeklyChart"></div>
   </section>
 
-  <!-- Gedeelde periodekeuze voor de vier loop- en fietsgrafieken. -->
+  <!-- Gedeelde periodekeuze voor de loop-, fiets- en krachtgrafieken. -->
   <section class="card">
     <div class="ch">
       <div>
-        <h2>Running and cycling chart period</h2>
-        <p class="note">Applies to the four running and cycling charts below.</p>
+        <h2>Running, cycling and strength chart period</h2>
+        <p class="note">Applies to the running, cycling, and strength charts below.</p>
       </div>
-      <div class="seg" role="group" aria-label="Running and cycling chart period" id="trendPeriodSeg">
+      <div class="seg" role="group" aria-label="Running, cycling and strength chart period" id="trendPeriodSeg">
         <button type="button" data-v="4">1 month</button>
         <button type="button" data-v="13">3 months</button>
         <button type="button" data-v="26">6 months</button>
@@ -159,6 +162,30 @@
       <div class="chart" id="rideHr"></div>
     </section>
   </div>
+
+  <!-- Krachtvoortgang voor een gekozen oefening. -->
+  <section class="card">
+    <div class="ch">
+      <div>
+        <h2>Strength: max weight per exercise</h2>
+        <p class="note">Maximum weight per day for the selected Hevy exercise.</p>
+      </div>
+      <div class="filters">
+        <label class="threshold">Exercise
+          <input class="threshold-value exercise-input" type="text" id="strengthExercise" list="strengthExercises" placeholder="Type an exercise" autocomplete="off">
+        </label>
+        <datalist id="strengthExercises"></datalist>
+        <label class="threshold">Minimum
+          <input class="threshold-value" type="number" id="strengthMinKg" value="0" min="0" step="0.1" required aria-describedby="strengthMinError">
+          kg
+        </label>
+        <span class="threshold-error" id="strengthMinError" role="alert" hidden>Enter a valid minimum weight in kg.</span>
+        <div class="legend"><span><i style="background:var(--strength);border-radius:50%"></i>Workout</span><span><i class="ln" style="background:var(--ink)"></i><span id="strengthLegTxt">4-week average</span></span></div>
+        <div class="seg" role="group" aria-label="Trend line average" id="strengthWin"><button type="button" data-v="28">4 weeks</button><button type="button" data-v="91">3 months</button></div>
+      </div>
+    </div>
+    <div class="chart" id="strengthChart"></div>
+  </section>
 
   <!-- Trainingsdagen per sport in een scrollbare jaarkalender. -->
   <section class="card">
