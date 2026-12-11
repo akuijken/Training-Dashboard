@@ -338,11 +338,30 @@ function scatter(boxId,all,o){
   const L=layout(state.trendPeriod),box=$(boxId);
   const pts=all.filter(p=>p.d>=L.start&&p.d<L.end&&p.hr>0);
   if(pts.length<3){box.innerHTML=EMPTY;return}
+  // Verdeel de zichtbare punten chronologisch in het oudste, middelste en nieuwste derde.
+  const chronological=pts.slice().sort((a,b)=>a.d-b.d);
+  const third=Math.floor(chronological.length/3);
+  const oldest=chronological.slice(0,third);
+  const newest=chronological.slice(chronological.length-third);
+  const regression=list=>{
+    if(!list.length)return null;
+    if(list.length===1)return {x0:list[0].v,x1:list[0].v,y0:list[0].hr,y1:list[0].hr};
+    const n=list.length,mx=mean(list.map(p=>p.v)),my=mean(list.map(p=>p.hr));
+    let den=0,num=0;
+    list.forEach(p=>{den+=(p.v-mx)*(p.v-mx);num+=(p.v-mx)*(p.hr-my)});
+    const slope=den?num/den:0,intercept=my-slope*mx;
+    const xs=list.map(p=>p.v),x0=Math.min(...xs),x1=Math.max(...xs);
+    return {x0,x1,y0:intercept+slope*x0,y1:intercept+slope*x1};
+  };
+  const oldestLine=oldest.length?regression(oldest):null;
+  const newestLine=newest.length?regression(newest):null;
   const W=Math.max(280,box.clientWidth),H=240,m={l:40,r:10,t:8,b:36};
   const iw=W-m.l-m.r,ih=H-m.t-m.b;
   const xs=pts.map(p=>p.v),xr=Math.max(...xs)-Math.min(...xs),xstep=pickStep(xr,o.xsteps,6);
   const xlo=Math.floor(Math.min(...xs)/xstep)*xstep,xhi=Math.ceil(Math.max(...xs)/xstep)*xstep;
-  const hs=pts.map(p=>p.hr),hlo=Math.min(...hs),hhi=Math.max(...hs),ystep=pickStep(hhi-hlo,[1,2,5,10,20,50,100,200,500],6);
+  const hs=pts.map(p=>p.hr);
+  [oldestLine,newestLine].forEach(line=>{if(line){hs.push(line.y0,line.y1)}});
+  const hlo=Math.min(...hs),hhi=Math.max(...hs),ystep=pickStep(hhi-hlo,[1,2,5,10,20,50,100,200,500],6);
   const ypad=(hhi-hlo)*0.05||ystep,ylo=Math.floor((hlo-ypad)/ystep)*ystep,yhi=Math.ceil((hhi+ypad)/ystep)*ystep;
   // Keer de horizontale as om voor tempo, zodat sneller rechts staat.
   const x=v=>m.l+(o.invertX?(xhi-v):(v-xlo))/(xhi-xlo)*iw,y=h=>m.t+ih-(h-ylo)/(yhi-ylo)*ih;
@@ -354,6 +373,15 @@ function scatter(boxId,all,o){
   s+=`<text x="${m.l-6}" y="${m.t-1}" text-anchor="end" style="font-size:10px">HS</text>`;
   for(let v=xlo;v<=xhi+1e-9;v+=xstep)s+=`<text x="${x(v)}" y="${m.t+ih+15}" text-anchor="middle">${o.fmt(v)}</text>`;
   s+=`<text x="${W-m.r}" y="${H-4}" text-anchor="end">${o.xlabel}</text>`;
+  const drawAverageLine=(line,color)=>{
+    if(!line)return '';
+    const cx0=x(line.x0).toFixed(1),cy0=y(line.y0).toFixed(1),cx1=x(line.x1).toFixed(1),cy1=y(line.y1).toFixed(1);
+    const p=`${cx0},${cy0} ${cx1},${cy1}`;
+    return `<polyline points="${p}" fill="none" stroke="var(--surface)" stroke-width="5" stroke-linecap="round" pointer-events="none"/>`
+      +`<polyline points="${p}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linecap="round" pointer-events="none"/>`;
+  };
+  s+=drawAverageLine(oldestLine,'#f0a3a3');
+  s+=drawAverageLine(newestLine,'#dc2626');
   // Kleur punten op volgorde van oud naar nieuw.
   pts.forEach((p,i)=>{
     const b=Math.min(3,Math.floor(i/pts.length*4)),cx=x(p.v).toFixed(1),cy=y(p.hr).toFixed(1);
