@@ -1,0 +1,175 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"></head><body>
+<title>My Training Dashboard</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="styles.css">
+
+
+<div class="wrap">
+  <header>
+    <div>
+      <h1>My Training Dashboard</h1>
+      <p class="sub" id="range"></p>
+      <p class="sub" id="src"></p>
+      <p class="sub" id="periodNote" hidden></p>
+    </div>
+    <div class="filters">
+      <input id="csvFile" type="file" accept=".csv,text/csv" hidden>
+      <button type="button" class="upload" id="csvBtn">Garmin CSV</button>
+      <input id="hevyFile" type="file" accept=".csv,text/csv" hidden>
+      <button type="button" class="upload" id="hevyBtn">Hevy CSV</button>
+      
+      <div class="seg" role="group" aria-label="Period" id="periodSeg">
+        <button type="button" data-v="4" title="Last 4 weeks">1 month</button>
+        <button type="button" data-v="13">3 months</button>
+        <button type="button" data-v="26">6 months</button>
+        <button type="button" data-v="52">1 year</button>
+        <button type="button" data-v="104">2 years</button>
+        <button type="button" data-v="156">3 years</button>
+        <button type="button" data-v="208">4 years</button>
+        <button type="button" data-v="260">5 years</button>
+        <button type="button" data-v="all">All</button>
+      </div>
+      <div class="seg" role="group" aria-label="Sport" id="sportSeg">
+        <button type="button" data-v="all">All</button>
+        <button type="button" data-v="strength">Strength</button>
+        <button type="button" data-v="run">Running</button>
+        <button type="button" data-v="ride">Cycling</button>
+        <button type="button" data-v="swim">Swimming</button>
+        <button type="button" data-v="walk">Walking/Hiking</button>
+        <button type="button" data-v="soccer">Football</button>
+        <button type="button" data-v="winter">Winter sports</button>
+        <button type="button" data-v="other">Other</button>
+      </div>
+    </div>
+  </header>
+  <p class="msg" id="csvMsg" role="status" aria-live="polite">Upload a Garmin or Hevy CSV file to display your charts.</p>
+
+  <section class="kpis" id="kpis" aria-label="Key figures"></section>
+
+  <section class="card">
+    <div class="ch">
+      <div>
+        <h2>Volume Overview</h2>
+        <p class="note" id="weeklyNote"></p>
+      </div>
+      <div class="filters">
+        <div class="legend" id="weeklyLegend"></div>
+        <div class="seg" role="group" aria-label="Grouping" id="granSeg">
+          <button type="button" data-v="w">Per week</button>
+          <button type="button" data-v="d">Per day</button>
+        </div>
+        <div class="seg" role="group" aria-label="Measure" id="metricSeg">
+          <button type="button" data-v="h">Hours</button>
+          <button type="button" data-v="km">Kilometers</button>
+        </div>
+      </div>
+    </div>
+    <div class="legend" id="avgLegend" style="margin:0 0 10px"></div>
+    <div class="chart" id="weeklyChart"></div>
+  </section>
+
+  <section class="card">
+    <div class="ch">
+      <div>
+        <h2>Running and cycling chart period</h2>
+        <p class="note">Applies to the four running and cycling charts below.</p>
+      </div>
+      <div class="seg" role="group" aria-label="Running and cycling chart period" id="trendPeriodSeg">
+        <button type="button" data-v="4">1 month</button>
+        <button type="button" data-v="13">3 months</button>
+        <button type="button" data-v="26">6 months</button>
+        <button type="button" data-v="52">1 year</button>
+        <button type="button" data-v="104">2 years</button>
+        <button type="button" data-v="156">3 years</button>
+        <button type="button" data-v="208">4 years</button>
+        <button type="button" data-v="260">5 years</button>
+        <button type="button" data-v="all">All</button>
+      </div>
+    </div>
+  </section>
+
+  <div class="pair">
+    <section class="card">
+      <div class="ch">
+        <div>
+          <h2>Running: pace per workout</h2>
+          <p class="note">At least 3 km, in min/km. Lower is faster.</p>
+        </div>
+        <div class="filters">
+          <div class="legend"><span><i style="background:var(--run);border-radius:50%"></i>Workout</span><span><i class="ln" style="background:var(--ink)"></i><span id="paceLegTxt">4-week average</span></span></div>
+          <label class="threshold"><input type="checkbox" id="excludeSlowRuns">Exclude pace ≥</label>
+          <label class="sr-only" for="runPaceThreshold">Run pace threshold in minutes per kilometer</label>
+          <input class="threshold-value" type="text" id="runPaceThreshold" value="6:30" inputmode="numeric" pattern="[0-9]{1,2}:[0-5][0-9]" aria-describedby="runThresholdError">
+          <span class="note">min/km</span>
+          <span class="threshold-error" id="runThresholdError" role="alert" hidden>Enter pace as m:ss, for example 6:30.</span>
+          <div class="seg" role="group" aria-label="Trend line average" id="paceWin"><button type="button" data-v="28">4 weeks</button><button type="button" data-v="91">3 months</button></div>
+        </div>
+      </div>
+      <div class="chart" id="paceChart"></div>
+    </section>
+    <section class="card">
+      <div class="ch">
+        <div>
+          <h2>Running: heart rate at equal pace</h2>
+          <p class="note">Lower at the same pace means more efficient.</p>
+        </div>
+        <div class="legend"><span>Older</span><span><i style="background:var(--b1)"></i><i style="background:var(--b2)"></i><i style="background:var(--b3)"></i><i style="background:var(--b4)"></i></span><span>Newer</span></div>
+      </div>
+      <p class="stat" id="runBand"></p>
+      <div class="chart" id="runHr"></div>
+    </section>
+  </div>
+
+  <div class="pair">
+    <section class="card">
+      <div class="ch">
+        <div>
+          <h2>Cycling: speed per ride</h2>
+          <p class="note">Outdoor rides, at least 15 km. Elevation is shown in the tooltip.</p>
+        </div>
+        <div class="filters">
+          <div class="legend"><span><i style="background:var(--ride);border-radius:50%"></i>Ride</span><span><i class="ln" style="background:var(--ink)"></i><span id="speedLegTxt">4-week average</span></span></div>
+          <label class="threshold"><input type="checkbox" id="excludeSlowRides">Exclude speed ≤</label>
+          <label class="sr-only" for="rideSpeedThreshold">Cycling speed threshold in kilometers per hour</label>
+          <input class="threshold-value" type="number" id="rideSpeedThreshold" value="28" min="0" max="100" step="0.1" required aria-describedby="rideThresholdError">
+          <span class="note">km/h</span>
+          <span class="threshold-error" id="rideThresholdError" role="alert" hidden>Enter a valid speed in km/h.</span>
+          <div class="seg" role="group" aria-label="Trend line average" id="speedWin"><button type="button" data-v="28">4 weeks</button><button type="button" data-v="91">3 months</button></div>
+        </div>
+      </div>
+      <div class="chart" id="speedChart"></div>
+    </section>
+    <section class="card">
+      <div class="ch">
+        <div>
+          <h2>Cycling: heart rate at equal speed</h2>
+          <p class="note">Lower at the same speed means more efficient.</p>
+        </div>
+        <div class="legend"><span>Older</span><span><i style="background:var(--b1)"></i><i style="background:var(--b2)"></i><i style="background:var(--b3)"></i><i style="background:var(--b4)"></i></span><span>Newer</span></div>
+      </div>
+      <p class="stat" id="rideBand"></p>
+      <div class="chart" id="rideHr"></div>
+    </section>
+  </div>
+
+  <section class="card">
+    <div class="ch">
+      <div>
+        <h2>Training days</h2>
+          <p class="note">Darker indicates more training time on that day. Scroll horizontally to look back; year boundaries are marked.</p>
+      </div>
+      <div class="filters"><span class="note" id="heatYear"></span><div class="legend" id="heatLegend"></div></div>
+    </div>
+    <div class="legend" id="heatSportLegend" role="group" aria-label="Sports shown in Training days" style="margin:0 0 10px"></div>
+    <div class="scroll chart" id="heatChart"></div>
+  </section>
+
+  <p class="foot">Source: uploaded Garmin or Hevy CSV files. Training Stress Score is 0 in Garmin exports for every activity and is therefore not used. Incident detections and meditation are excluded.</p>
+</div>
+<div class="tip" id="tip" role="tooltip"></div>
+
+<script src="js/data.js"></script>
+<script src="js/charts.js"></script>
+<script src="js/app.js"></script>
+</body></html>
