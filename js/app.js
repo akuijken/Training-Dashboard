@@ -1,13 +1,13 @@
 // Stel standaardfilters in en laad opgeslagen keuzes voor verborgen sporten.
-const state={period:'26',trendPeriod:'26',sport:'all',metric:'h',gran:'w',trendWin:'28',hide:Object.fromEntries(ORDER.map(g=>[g,false])),heatHide:Object.fromEntries(ORDER.map(g=>[g,false]))};
+const state={period:'104',trendPeriod:'104',sport:'all',metric:'h',gran:'w',trendWin:'91',hide:Object.fromEntries(ORDER.map(g=>[g,!['strength','run','ride'].includes(g)])),heatHide:Object.fromEntries(ORDER.map(g=>[g,false]))};
 if(!['28','91'].includes(state.trendWin))state.trendWin='28';
 // Herstel de verborgen sporten uit de vorige sessie.
 try{
-  const h=JSON.parse(localStorage.getItem('mt_hide2')||'null');if(h&&typeof h==='object')Object.keys(state.hide).forEach(k=>{state.hide[k]=!!h[k]});
-  const hh=JSON.parse(localStorage.getItem('mt_heat_hide')||'null');if(hh&&typeof hh==='object')Object.keys(state.heatHide).forEach(k=>{state.heatHide[k]=!!hh[k]});
+  const h=JSON.parse(localStorage.getItem('mt_hide3')||'null');if(h&&typeof h==='object')Object.keys(state.hide).forEach(k=>{state.hide[k]=!!h[k]});
+  const hh=JSON.parse(localStorage.getItem('mt_heat_hide2')||'null');if(hh&&typeof hh==='object')Object.keys(state.heatHide).forEach(k=>{state.heatHide[k]=!!hh[k]});
 }catch(e){}
 // Sla verborgen sporten voor beide grafieklegenda's op.
-function save(){try{localStorage.setItem('mt_hide2',JSON.stringify(state.hide));localStorage.setItem('mt_heat_hide',JSON.stringify(state.heatHide))}catch(e){}}
+function save(){try{localStorage.setItem('mt_hide3',JSON.stringify(state.hide));localStorage.setItem('mt_heat_hide2',JSON.stringify(state.heatHide))}catch(e){}}
 
 // Toon een uploadmelding of foutmelding.
 function say(text,err){const m=$('csvMsg');m.hidden=false;m.className='msg'+(err?' err':'');m.textContent=(err?'Niet gelukt: ':'')+text}
@@ -28,12 +28,14 @@ function syncStrengthExercises(){
   HEVY_SETS.forEach(set=>{
     if(!set.exercise)return;
     if(!workoutsByExercise.has(set.exercise))workoutsByExercise.set(set.exercise,new Set());
-    workoutsByExercise.get(set.exercise).add(set.d.getTime());
+    if(Number.isFinite(set.weight))workoutsByExercise.get(set.exercise).add(ymd(set.d));
   });
   const names=[...workoutsByExercise.keys()].sort((a,b)=>
     workoutsByExercise.get(b).size-workoutsByExercise.get(a).size||a.localeCompare(b)
   );
   $('strengthExercises').innerHTML=names.map(name=>`<option value="${esc(name)}">`).join('');
+  const input=$('strengthExercise'),selected=input.value.trim().toLocaleLowerCase();
+  if(!names.some(name=>name.toLocaleLowerCase()===selected))input.value=names[0]||'';
 }
 // Werk de pagina bij zodra er nieuwe activiteiten zijn ingelezen.
 function applyData(nr,src){
