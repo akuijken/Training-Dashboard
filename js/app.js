@@ -15,10 +15,11 @@ function say(text,err){const m=$('csvMsg');m.hidden=false;m.className='msg'+(err
 // Maak de bronvermelding voor de ingelezen bestanden.
 function srcText(){
   const gl=lastOf(GARMIN),hl=lastOf(HEVY);
-  let s=GARMIN.length?'Garmin: '+(SRC.name?`${SRC.name}, loaded ${fmtDate(new Date(SRC.at))}`:'uploaded CSV')+(gl?`, through ${fmtDate(new Date(gl))}.`:'.'):'';
+  const isIntervals=SRC.source==='intervals';
+  let s=GARMIN.length?(isIntervals?'Intervals.icu API':'Garmin')+': '+(isIntervals?`loaded ${fmtDate(new Date(SRC.at))}`:(SRC.name?`${SRC.name}, loaded ${fmtDate(new Date(SRC.at))}`:'uploaded CSV'))+(gl?`, through ${fmtDate(new Date(gl))}.`:'.'):'';
   if(HEVY.length){
     s+=(s?' ':'')+`Hevy: ${HSRC&&HSRC.name?HSRC.name:'uploaded CSV'}, through ${fmtDate(new Date(hl))}.`;
-    if(gl&&hl>gl&&new Date(hl)-new Date(gl)>14*864e5)s+=' Note: the Garmin data ends earlier, so running and cycling are empty afterward until you load a new Garmin CSV.';
+    if(gl&&hl>gl&&new Date(hl)-new Date(gl)>14*864e5)s+=' Note: the activity data ends earlier, so running and cycling are empty afterward until you load newer data.';
   }
   return s;
 }
@@ -76,11 +77,48 @@ function loadFile(file,kind){
   };
   fr.readAsText(file);
 }
+// Haal activiteiten rechtstreeks met de ingevoerde key op bij Intervals.icu.
+async function loadIntervals(key){
+  const query=new URLSearchParams({oldest:'1970-01-01',newest:ymd(new Date())});
+  let response;
+  try{
+    response=await fetch(`https://intervals.icu/api/v1/athlete/0/activities?${query}`,{
+      headers:{Authorization:'Basic '+btoa('API_KEY:'+key),Accept:'application/json'}
+    });
+  }catch(e){
+    throw new Error('Could not reach Intervals.icu. Check your internet connection and try again.');
+  }
+  if(!response.ok){
+    if(response.status===401)throw new Error('The API key was not accepted. Check it in Intervals.icu and try again.');
+    if(response.status===403)throw new Error('Intervals.icu denied access. Check that the key has access to your activities.');
+    if(response.status===429)throw new Error('Intervals.icu rate limit reached. Wait a little before trying again.');
+    throw new Error(`Intervals.icu returned an error (${response.status}).`);
+  }
+  let activities;
+  try{activities=await response.json()}catch(e){throw new Error('Intervals.icu returned invalid activity data.')}
+  GARMIN=intervalsToRows(activities);SRC={name:null,at:Date.now(),source:'intervals'};
+  refresh();
+}
 // Koppel de uploadknoppen en sleep-en-neerzetfunctie aan de bestandsinvoer.
 $('csvBtn').addEventListener('click',()=>$('csvFile').click());
 $('csvFile').addEventListener('change',e=>{const f=e.target.files&&e.target.files[0];loadFile(f,'garmin');e.target.value=''});
 $('hevyBtn').addEventListener('click',()=>$('hevyFile').click());
 $('hevyFile').addEventListener('change',e=>{const f=e.target.files&&e.target.files[0];loadFile(f,'hevy');e.target.value=''});
+$('intervalsBtn').addEventListener('click',()=>{
+  const panel=$('intervalsPanel'),open=panel.hidden;
+  panel.hidden=!open;$('intervalsBtn').setAttribute('aria-expanded',String(open));
+  if(open)$('intervalsKey').focus();
+});
+$('intervalsForm').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const input=$('intervalsKey'),key=input.value.trim();
+  if(!key){say('Enter your Intervals.icu API key.',true);return}
+  input.value='';
+  const button=$('intervalsLoadBtn');
+  button.disabled=true;button.textContent='Loading...';
+  try{await loadIntervals(key)}catch(error){say(error.message||'Could not load Intervals.icu activities.',true)}
+  finally{button.disabled=false;button.textContent='Load activities'}
+});
 const hasFiles=e=>e.dataTransfer&&Array.from(e.dataTransfer.types||[]).includes('Files');
 // Voorkom dat een bestand dat op de pagina wordt neergezet in de browser opent.
 ['dragenter','dragover'].forEach(ev=>document.addEventListener(ev,e=>{if(hasFiles(e)){e.preventDefault();document.body.classList.add('drag')}}));
@@ -111,7 +149,7 @@ $('strengthMinKg').addEventListener('input',updateStrengthThreshold);
 drawHeatLegend();
 // Toon de uploadinstructie zolang er nog geen gegevens zijn geladen.
 (function(){
-  say('Upload a Garmin or Hevy CSV file to display your charts.');
+  say('Upload a Garmin or Hevy CSV file, or load activities from Intervals.icu.');
 })();
 
 // Pas de grafieken opnieuw aan wanneer de venstergrootte verandert.

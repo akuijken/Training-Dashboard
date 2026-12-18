@@ -18,6 +18,38 @@ function groupOf(type,km,asc){
   if(g==='ride'&&km>0&&km<=40&&asc>=500&&asc/km>60)g='winter';
   return g;
 }
+// Zet Intervals.icu activiteitstypen om naar bestaande dashboardgroepen.
+function intervalsType(type){
+  const t=String(type||'').toLowerCase().replace(/[\s_-]/g,'');
+  if(t.includes('run'))return 'Hardlopen';
+  if(t.includes('ride')||t.includes('cycl'))return 'Fietsen';
+  if(t.includes('swim'))return 'Zwemmen';
+  if(t.includes('walk')||t.includes('hike'))return 'Wandelen';
+  if(t.includes('strength')||t.includes('weight'))return 'Strength Workout';
+  if(t.includes('soccer')||t.includes('football'))return 'Voetbal';
+  if(t.includes('ski')||t.includes('snowboard')||t.includes('skate'))return 'Wintersport';
+  return String(type||'Cardio');
+}
+// Zet Intervals.icu activiteiten om naar dezelfde rijen als de CSV-import.
+function intervalsToRows(activities){
+  if(!Array.isArray(activities))throw new Error('Intervals.icu returned an unexpected response.');
+  const number=value=>value==null||value===''?null:(Number.isFinite(Number(value))?Number(value):null);
+  const rows=activities.map(activity=>{
+    if(!activity||typeof activity!=='object'||/meditation|incident detected/i.test(String(activity.type||activity.sub_type||'')))return null;
+    const date=activity.start_date_local||activity.start_date;
+    if(!date||isNaN(new Date(date)))return null;
+    const type=intervalsType(activity.type||activity.sub_type);
+    const distance=number(activity.distance);
+    return [
+      String(date).slice(0,16),groupOf(type,distance==null?null:distance/1000,number(activity.total_elevation_gain)||0),
+      type,activity.name||activity.description||type,distance==null?null:distance/1000,
+      number(activity.moving_time),number(activity.calories),number(activity.average_heartrate),
+      number(activity.max_heartrate),null,number(activity.total_elevation_gain)
+    ];
+  }).filter(Boolean);
+  if(!rows.length)throw new Error('Intervals.icu returned no activities with valid dates.');
+  return rows;
+}
 // Houd de sporten bij die in de geladen gegevens voorkomen.
 let PRESENT=ORDER.slice();
 // Zet CSV-rijen om naar activiteiten en sorteer ze op datum.

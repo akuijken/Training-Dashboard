@@ -20,6 +20,16 @@
         <button type="button" class="upload" id="csvBtn">Garmin CSV</button>
         <input id="hevyFile" type="file" accept=".csv,text/csv" hidden>
         <button type="button" class="upload" id="hevyBtn">Hevy CSV</button>
+        <button type="button" class="upload" id="intervalsBtn" aria-expanded="false" aria-controls="intervalsPanel">Intervals.icu API</button>
+      </div>
+      <div class="api-panel" id="intervalsPanel" hidden>
+        <p class="note">Load your Intervals.icu activities with your personal API key. The key is sent directly to Intervals.icu and is not saved by this dashboard. Intervals.icu recommends OAuth for public multi-user apps. Strava-sourced activities are not available through the API.</p>
+        <form class="api-form" id="intervalsForm">
+          <label class="api-key-field" for="intervalsKey">Personal API key
+            <input class="api-key" id="intervalsKey" type="password" autocomplete="off" spellcheck="false" required>
+          </label>
+          <button type="submit" class="upload" id="intervalsLoadBtn">Load activities</button>
+        </form>
       </div>
       <div class="filters">
         <div class="seg" role="group" aria-label="Sport" id="sportSeg">
@@ -48,7 +58,7 @@
     </div>
   </header>
   <!-- Hier verschijnen uploadmeldingen en foutmeldingen. -->
-  <p class="msg" id="csvMsg" role="status" aria-live="polite">Upload a Garmin or Hevy CSV file to display your charts.</p>
+  <p class="msg" id="csvMsg" role="status" aria-live="polite">Upload a Garmin or Hevy CSV file, or load activities from Intervals.icu.</p>
 
   <!-- Kerncijfers voor de huidige selectie. -->
   <section class="kpis" id="kpis" aria-label="Key figures"></section>
@@ -201,7 +211,7 @@
   </section>
 
   <!-- Toelichting bij de gebruikte gegevens. -->
-  <p class="foot">Source: uploaded Garmin or Hevy CSV files. Training Stress Score is 0 in Garmin exports for every activity and is therefore not used. Incident detections and meditation are excluded.</p>
+  <p class="foot">Source: Intervals.icu API or uploaded Garmin/Hevy CSV files. Training Stress Score is 0 in Garmin exports for every activity and is therefore not used. Incident detections and meditation are excluded.</p>
 </div>
 <div class="tip" id="tip" role="tooltip"></div>
 

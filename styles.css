@@ -43,6 +43,10 @@ h1{margin:0;font-size:28px;line-height:1.1;font-weight:700;letter-spacing:-.02em
 .filters{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
 .header-controls{display:flex;flex-direction:column;align-items:flex-start;gap:8px}
 .upload-row{display:flex;gap:8px}
+.api-panel{max-width:560px;padding:12px;background:var(--surface);border:1px solid var(--border);border-radius:8px}
+.api-form{display:flex;flex-wrap:wrap;align-items:end;gap:8px;margin-top:8px}
+.api-key-field{display:flex;flex:1;flex-direction:column;gap:4px;min-width:220px;color:var(--ink2);font-size:12px}
+.api-key{font:inherit;font-size:13px;width:100%;padding:7px 8px;border:1px solid var(--border);border-radius:6px;background:var(--plane);color:var(--ink)}
 .header-controls > .filters{flex-direction:column;flex-wrap:nowrap;align-items:flex-start;gap:8px}
 .header-controls > .filters > .seg{width:max-content;max-width:100%}
 .threshold{display:inline-flex;align-items:center;gap:6px;color:var(--ink2);font-size:12px;white-space:nowrap}
@@ -113,6 +117,7 @@ body:not(.has-data) #periodSeg,body:not(.has-data) #sportSeg{display:none}
 /* Uploadknoppen, meldingen en de sleepindicatie. */
 .upload{font:inherit;font-size:13px;font-weight:600;color:var(--surface);background:var(--ink);border:0;border-radius:8px;padding:8px 14px;cursor:pointer}
 .upload.ghost{background:transparent;color:var(--ink2);border:1px solid var(--border);font-weight:500}
+.upload:disabled{opacity:.6;cursor:wait}
 .upload:focus-visible{outline:2px solid var(--run);outline-offset:2px}
 .msg{margin:0;font-size:13px;color:var(--ink);background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:8px 12px}
 .msg.err{border-color:var(--ink);font-weight:600}
