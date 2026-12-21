@@ -1,5 +1,5 @@
 // Stel standaardfilters in en laad opgeslagen keuzes voor verborgen sporten.
-const state={period:'104',trendPeriod:'104',sport:'all',metric:'h',gran:'w',trendWin:'91',hide:Object.fromEntries(ORDER.map(g=>[g,!['strength','run','ride'].includes(g)])),heatHide:Object.fromEntries(ORDER.map(g=>[g,false]))};
+const state={period:'104',trendPeriod:'104',metric:'h',gran:'w',trendWin:'91',showAverages:true,hide:Object.fromEntries(ORDER.map(g=>[g,!['strength','run','ride'].includes(g)])),heatHide:Object.fromEntries(ORDER.map(g=>[g,false]))};
 if(!['28','91'].includes(state.trendWin))state.trendWin='28';
 // Herstel de verborgen sporten uit de vorige sessie.
 try{
@@ -12,16 +12,25 @@ function save(){try{localStorage.setItem('mt_hide3',JSON.stringify(state.hide));
 // Toon een uploadmelding of foutmelding.
 function say(text,err){const m=$('csvMsg');m.hidden=false;m.className='msg'+(err?' err':'');m.textContent=(err?'Niet gelukt: ':'')+text}
 
+const INTERVALS_KEY_STORAGE='mt_intervals_api_key';
+const GARMIN_STORAGE_KEY='mt_garmin_csv_v1';
+const HEVY_STORAGE_KEY='mt_hevy_csv_v1';
 // Maak de bronvermelding voor de ingelezen bestanden.
 function srcText(){
   const gl=lastOf(GARMIN),hl=lastOf(HEVY);
-  const isIntervals=SRC.source==='intervals';
-  let s=GARMIN.length?(isIntervals?'Intervals.icu API':'Garmin')+': '+(isIntervals?`loaded ${fmtDate(new Date(SRC.at))}`:(SRC.name?`${SRC.name}, loaded ${fmtDate(new Date(SRC.at))}`:'uploaded CSV'))+(gl?`, through ${fmtDate(new Date(gl))}.`:'.'):'';
-  if(HEVY.length){
-    s+=(s?' ':'')+`Hevy: ${HSRC&&HSRC.name?HSRC.name:'uploaded CSV'}, through ${fmtDate(new Date(hl))}.`;
-    if(gl&&hl>gl&&new Date(hl)-new Date(gl)>14*864e5)s+=' Note: the activity data ends earlier, so running and cycling are empty afterward until you load newer data.';
+  const il=lastOf(INTERVALS),otherLast=[gl,il].filter(Boolean).sort().pop();
+  const sources=[];
+  if(INTERVALS.length)sources.push(`Intervals.icu API: loaded ${fmtDate(new Date(ISRC.at))}, through ${fmtDate(new Date(il))}.`);
+  if(GARMIN.length){
+    const source=GSRC&&GSRC.name?`${GSRC.name}, loaded ${fmtDate(new Date(GSRC.at))}`:'uploaded CSV';
+    sources.push(`Garmin: ${source}${gl?`, through ${fmtDate(new Date(gl))}.`:'.'}`);
   }
-  return s;
+  if(HEVY.length){
+    const source=HSRC&&HSRC.name?`${HSRC.name}, loaded ${fmtDate(new Date(HSRC.at))}`:'uploaded CSV';
+    sources.push(`Hevy: ${source}${hl?`, through ${fmtDate(new Date(hl))}.`:'.'}`);
+    if(otherLast&&new Date(hl)-new Date(otherLast)>14*864e5)sources.push('Note: the activity data ends earlier, so running and cycling are empty afterward until you load newer data.');
+  }
+  return sources.join(' ');
 }
 // Vul suggesties voor oefeningen uit de Hevy-export.
 function syncStrengthExercises(){
@@ -39,19 +48,67 @@ function syncStrengthExercises(){
   if(!names.some(name=>name.toLocaleLowerCase()===selected))input.value=names[0]||'';
 }
 // Werk de pagina bij zodra er nieuwe activiteiten zijn ingelezen.
-function applyData(nr,src){
-  rows=nr;SRC=src||{name:null,at:0};syncStrengthExercises();derive();PRESENT=ORDER.filter(g=>rows.some(r=>r.g===g));if(state.sport!=='all'&&!PRESENT.includes(state.sport))state.sport='all';
+function applyData(nr){
+  rows=nr;syncStrengthExercises();derive();PRESENT=ORDER.filter(g=>rows.some(r=>r.g===g));
   document.body.classList.add('has-data');
   $('csvMsg').hidden=true;
-  $('sportSeg').querySelectorAll('button').forEach(b=>{b.hidden=b.dataset.v==='other'&&!PRESENT.includes('other');b.setAttribute('aria-pressed',b.dataset.v===state.sport)});
   $('range').textContent=`${fmtDate(rows[0].d)} through ${fmtDate(rows[rows.length-1].d)} · ${nf.format(rows.length)} activities`;
   $('src').textContent=srcText();
   $('runBand').innerHTML=bandSummary(runAll,runO);
   $('rideBand').innerHTML=bandSummary(rideAll,rideO);
   heatFresh=true;render();
 }
-// Combineer beide bronnen en bouw de activiteitrijen opnieuw op.
-function refresh(){applyData(toRows(mergeSources(GARMIN,HEVY)),SRC)}
+// Combineer de bronnen volgens hun prioriteit en bouw de activiteitrijen opnieuw op.
+function clearDashboard(){
+  rows=[];PRESENT=ORDER.slice();heatFresh=true;
+  document.body.classList.remove('has-data');
+  $('range').textContent='';$('src').textContent='';$('periodNote').hidden=true;
+  $('kpis').innerHTML='';$('strengthExercises').innerHTML='';$('strengthExercise').value='';
+  say('Upload a Garmin or Hevy CSV file, or load activities from Intervals.icu.');
+}
+function refresh(){
+  const merged=mergeSources(GARMIN,INTERVALS,HEVY);
+  if(!merged.length){clearDashboard();return}
+  applyData(toRows(merged));
+}
+function restoreHevy(){
+  let saved;
+  try{saved=localStorage.getItem(HEVY_STORAGE_KEY)}catch(error){
+    say('Browser storage is unavailable; saved Hevy CSV data could not be loaded.',true);return;
+  }
+  if(!saved)return;
+  $('hevyRemoveBtn').hidden=false;
+  try{
+    const restored=parseHevyImport(saved);
+    HEVY=restored.rows;HEVY_SETS=restored.sets;HSRC=restored.source;
+    refresh();
+  }catch(error){say('Saved Hevy CSV data could not be restored. Upload a new Hevy CSV or remove the saved copy.',true)}
+}
+function restoreGarmin(){
+  let saved;
+  try{saved=localStorage.getItem(GARMIN_STORAGE_KEY)}catch(error){
+    say('Browser storage is unavailable; saved Garmin CSV data could not be loaded.',true);return;
+  }
+  if(!saved)return;
+  $('garminRemoveBtn').hidden=false;
+  try{
+    const restored=parseGarminImport(saved);
+    GARMIN=restored.rows;GSRC=restored.source;
+    refresh();
+  }catch(error){say('Saved Garmin CSV data could not be restored. Upload a new Garmin CSV or remove the saved copy.',true)}
+}
+function persistHevy(){
+  try{
+    localStorage.setItem(HEVY_STORAGE_KEY,serializeHevyImport(HEVY,HEVY_SETS,HSRC));
+    return true;
+  }catch(error){return false}
+}
+function persistGarmin(){
+  try{
+    localStorage.setItem(GARMIN_STORAGE_KEY,serializeGarminImport(GARMIN,GSRC));
+    return true;
+  }catch(error){return false}
+}
 // Lees het gekozen bestand, herken de bron en verwerk de activiteiten.
 function loadFile(file,kind){
   if(!file)return;
@@ -67,11 +124,17 @@ function loadFile(file,kind){
       if(isHevy){
         const parsed=hevyToRows(text);
         HEVY=parsed.rows;HEVY_SETS=parsed.sets;HSRC={name:file.name,at:Date.now()};
+        $('hevyRemoveBtn').hidden=false;
+        const persisted=persistHevy();
         refresh();
+        if(!persisted)say('Hevy CSV is loaded for this session, but browser storage could not be updated; a previous saved copy may return after refresh.',true);
       }else{
         const arr=csvToRows(text);
-        GARMIN=arr;SRC={name:file.name,at:Date.now()};
+        GARMIN=arr;GSRC={name:file.name,at:Date.now()};
+        $('garminRemoveBtn').hidden=false;
+        const persisted=persistGarmin();
         refresh();
+        if(!persisted)say('Garmin CSV is loaded for this session, but browser storage could not be updated; a previous saved copy may return after refresh.',true);
       }
     }catch(e){say(e.message||'The file could not be read.',true)}
   };
@@ -96,14 +159,46 @@ async function loadIntervals(key){
   }
   let activities;
   try{activities=await response.json()}catch(e){throw new Error('Intervals.icu returned invalid activity data.')}
-  GARMIN=intervalsToRows(activities);SRC={name:null,at:Date.now(),source:'intervals'};
+  INTERVALS=intervalsToRows(activities);ISRC={at:Date.now()};
   refresh();
+}
+async function loadIntervalsWithStatus(key,remember){
+  const button=$('intervalsLoadBtn');
+  button.disabled=true;button.textContent='Loading...';
+  try{
+    await loadIntervals(key);
+    if(remember){
+      try{
+        localStorage.setItem(INTERVALS_KEY_STORAGE,key);
+        $('intervalsForgetBtn').hidden=false;
+      }catch(error){say('Activities loaded, but browser storage is unavailable; the API key will not be remembered.',false)}
+    }
+  }catch(error){say(error.message||'Could not load Intervals.icu activities.',true)}
+  finally{button.disabled=false;button.textContent='Load activities'}
 }
 // Koppel de uploadknoppen en sleep-en-neerzetfunctie aan de bestandsinvoer.
 $('csvBtn').addEventListener('click',()=>$('csvFile').click());
 $('csvFile').addEventListener('change',e=>{const f=e.target.files&&e.target.files[0];loadFile(f,'garmin');e.target.value=''});
+$('garminRemoveBtn').addEventListener('click',()=>{
+  let storageError=false;
+  try{localStorage.removeItem(GARMIN_STORAGE_KEY)}catch(error){storageError=true}
+  GARMIN=[];GSRC=null;
+  $('garminRemoveBtn').hidden=!storageError;
+  refresh();
+  if(storageError)say('Garmin CSV was removed from this session, but its local copy could not be cleared.',true);
+  else say('Garmin CSV data removed. The dashboard now reflects the remaining sources.');
+});
 $('hevyBtn').addEventListener('click',()=>$('hevyFile').click());
 $('hevyFile').addEventListener('change',e=>{const f=e.target.files&&e.target.files[0];loadFile(f,'hevy');e.target.value=''});
+$('hevyRemoveBtn').addEventListener('click',()=>{
+  let storageError=false;
+  try{localStorage.removeItem(HEVY_STORAGE_KEY)}catch(error){storageError=true}
+  HEVY=[];HEVY_SETS=[];HSRC=null;
+  $('hevyRemoveBtn').hidden=!storageError;
+  refresh();
+  if(storageError)say('Hevy CSV was removed from this session, but its local copy could not be cleared.',true);
+  else say('Hevy CSV data removed. The dashboard now reflects the remaining sources.');
+});
 $('intervalsBtn').addEventListener('click',()=>{
   const panel=$('intervalsPanel'),open=panel.hidden;
   panel.hidden=!open;$('intervalsBtn').setAttribute('aria-expanded',String(open));
@@ -114,10 +209,15 @@ $('intervalsForm').addEventListener('submit',async e=>{
   const input=$('intervalsKey'),key=input.value.trim();
   if(!key){say('Enter your Intervals.icu API key.',true);return}
   input.value='';
-  const button=$('intervalsLoadBtn');
-  button.disabled=true;button.textContent='Loading...';
-  try{await loadIntervals(key)}catch(error){say(error.message||'Could not load Intervals.icu activities.',true)}
-  finally{button.disabled=false;button.textContent='Load activities'}
+  loadIntervalsWithStatus(key,true);
+});
+$('intervalsForgetBtn').addEventListener('click',()=>{
+  try{
+    localStorage.removeItem(INTERVALS_KEY_STORAGE);
+    $('intervalsKey').value='';
+    $('intervalsForgetBtn').hidden=true;
+    say('The saved Intervals.icu API key was removed.');
+  }catch(error){say('Could not remove the saved API key from browser storage.',true)}
 });
 const hasFiles=e=>e.dataTransfer&&Array.from(e.dataTransfer.types||[]).includes('Files');
 // Voorkom dat een bestand dat op de pagina wordt neergezet in de browser opent.
@@ -139,7 +239,8 @@ function bind(id,key){
 // Teken de kerncijfers en alle grafieken opnieuw.
 function render(){drawKpis();drawCharts();drawHeat()}
 // Koppel de zichtbare filtergroepen aan hun instellingen.
-bind('periodSeg','period');bind('trendPeriodSeg','trendPeriod');bind('sportSeg','sport');bind('metricSeg','metric');bind('granSeg','gran');bind('paceWin','trendWin');bind('speedWin','trendWin');bind('strengthWin','trendWin');
+bind('periodSeg','period');bind('trendPeriodSeg','trendPeriod');bind('metricSeg','metric');bind('granSeg','gran');bind('paceWin','trendWin');bind('speedWin','trendWin');bind('strengthWin','trendWin');
+$('avgLinesBtn').addEventListener('click',e=>{state.showAverages=!state.showAverages;e.currentTarget.setAttribute('aria-pressed',String(state.showAverages));drawCharts()});
 // Werk de grafieken bij wanneer een drempel of filter verandert.
 ['excludeSlowRuns','excludeSlowRides'].forEach(id=>$(id).addEventListener('change',drawCharts));
 $('runPaceThreshold').addEventListener('change',updateRunThreshold);
@@ -151,6 +252,16 @@ drawHeatLegend();
 (function(){
   say('Upload a Garmin or Hevy CSV file, or load activities from Intervals.icu.');
 })();
+restoreGarmin();
+restoreHevy();
+try{
+  const savedKey=localStorage.getItem(INTERVALS_KEY_STORAGE);
+  if(savedKey){
+    $('intervalsKey').value=savedKey;$('intervalsForgetBtn').hidden=false;
+    say('Loading saved Intervals.icu activities...');
+    loadIntervalsWithStatus(savedKey,false);
+  }
+}catch(error){say('Browser storage is unavailable; the Intervals.icu API key cannot be remembered.',true)}
 
 // Pas de grafieken opnieuw aan wanneer de venstergrootte verandert.
 let rt;new ResizeObserver(()=>{clearTimeout(rt);rt=setTimeout(drawCharts,80)}).observe(document.body);

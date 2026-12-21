@@ -6,7 +6,7 @@
 
 
 <div class="wrap">
-  <!-- Upload, algemene periodekeuze en sportfilters. -->
+  <!-- Uploadbediening. -->
   <header>
     <div>
       <h1>My Training Dashboard</h1>
@@ -16,33 +16,39 @@
     </div>
     <div class="header-controls">
       <div class="upload-row">
+        <button type="button" class="upload" id="intervalsBtn" aria-expanded="false" aria-controls="intervalsPanel">Intervals.icu API</button>
         <input id="csvFile" type="file" accept=".csv,text/csv" hidden>
         <button type="button" class="upload" id="csvBtn">Garmin CSV</button>
+        <button type="button" class="upload ghost" id="garminRemoveBtn" title="Remove the loaded Garmin CSV data" aria-label="Remove the loaded Garmin CSV data" hidden>Remove Garmin</button>
         <input id="hevyFile" type="file" accept=".csv,text/csv" hidden>
         <button type="button" class="upload" id="hevyBtn">Hevy CSV</button>
-        <button type="button" class="upload" id="intervalsBtn" aria-expanded="false" aria-controls="intervalsPanel">Intervals.icu API</button>
+        <button type="button" class="upload ghost" id="hevyRemoveBtn" title="Remove the loaded Hevy CSV data" aria-label="Remove the loaded Hevy CSV data" hidden>Remove Hevy</button>
       </div>
       <div class="api-panel" id="intervalsPanel" hidden>
-        <p class="note">Load your Intervals.icu activities with your personal API key. The key is sent directly to Intervals.icu and is not saved by this dashboard. Intervals.icu recommends OAuth for public multi-user apps. Strava-sourced activities are not available through the API.</p>
+        <p class="note">Load your Intervals.icu activities with your personal API key. The key is stored in this browser's local storage and sent directly to Intervals.icu. Use “Forget saved key” to remove it. Intervals.icu recommends OAuth for public multi-user apps. Strava-sourced activities are not available through the API.</p>
         <form class="api-form" id="intervalsForm">
           <label class="api-key-field" for="intervalsKey">Personal API key
             <input class="api-key" id="intervalsKey" type="password" autocomplete="off" spellcheck="false" required>
           </label>
           <button type="submit" class="upload" id="intervalsLoadBtn">Load activities</button>
+          <button type="button" class="upload ghost" id="intervalsForgetBtn" hidden>Forget saved key</button>
         </form>
       </div>
-      <div class="filters">
-        <div class="seg" role="group" aria-label="Sport" id="sportSeg">
-          <button type="button" data-v="all">All</button>
-          <button type="button" data-v="strength">Strength</button>
-          <button type="button" data-v="run">Running</button>
-          <button type="button" data-v="ride">Cycling</button>
-          <button type="button" data-v="swim">Swimming</button>
-          <button type="button" data-v="walk">Walking/Hiking</button>
-          <button type="button" data-v="soccer">Football</button>
-          <button type="button" data-v="winter">Winter sports</button>
-          <button type="button" data-v="other">Other</button>
+    </div>
+  </header>
+  <!-- Hier verschijnen uploadmeldingen en foutmeldingen. -->
+  <p class="msg" id="csvMsg" role="status" aria-live="polite">Upload a Garmin or Hevy CSV file, or load activities from Intervals.icu.</p>
+
+  <!-- Trainingsvolume per week of dag, met gemiddelden en sportlegenda. -->
+  <section class="card">
+    <div class="volume-content">
+      <div class="ch">
+        <div>
+          <h2>Volume Overview</h2>
+          <p class="note" id="weeklyNote"></p>
         </div>
+      </div>
+      <div class="filters volume-period">
         <div class="seg" role="group" aria-label="Period" id="periodSeg">
           <button type="button" data-v="4" title="Last 4 weeks">1 month</button>
           <button type="button" data-v="13">3 months</button>
@@ -55,23 +61,7 @@
           <button type="button" data-v="all">All</button>
         </div>
       </div>
-    </div>
-  </header>
-  <!-- Hier verschijnen uploadmeldingen en foutmeldingen. -->
-  <p class="msg" id="csvMsg" role="status" aria-live="polite">Upload a Garmin or Hevy CSV file, or load activities from Intervals.icu.</p>
-
-  <!-- Kerncijfers voor de huidige selectie. -->
-  <section class="kpis" id="kpis" aria-label="Key figures"></section>
-
-  <!-- Trainingsvolume per week of dag, met gemiddelden en sportfilters. -->
-  <section class="card">
-    <div class="ch">
-      <div>
-        <h2>Volume Overview</h2>
-        <p class="note" id="weeklyNote"></p>
-      </div>
       <div class="filters">
-        <div class="legend" id="weeklyLegend"></div>
         <div class="seg" role="group" aria-label="Grouping" id="granSeg">
           <button type="button" data-v="w">Per week</button>
           <button type="button" data-v="d">Per day</button>
@@ -80,10 +70,16 @@
           <button type="button" data-v="h">Hours</button>
           <button type="button" data-v="km">Kilometers</button>
         </div>
+        <div class="seg" role="group" aria-label="Average weekly lines">
+          <button type="button" id="avgLinesBtn" aria-pressed="true">Average lines</button>
+        </div>
       </div>
+      <div class="legend" id="weeklyLegend"></div>
+      <div class="legend" id="avgLegend"></div>
+      <div class="chart" id="weeklyChart"></div>
     </div>
-    <div class="legend" id="avgLegend" style="margin:0 0 10px"></div>
-    <div class="chart" id="weeklyChart"></div>
+    <!-- Kerncijfers voor de geselecteerde periode en zichtbare sporten. -->
+    <section class="kpis" id="kpis" aria-label="Key figures"></section>
   </section>
 
   <!-- Gedeelde periodekeuze voor de loop-, fiets- en krachtgrafieken. -->

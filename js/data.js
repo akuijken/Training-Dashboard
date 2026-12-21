@@ -141,8 +141,8 @@ function csvToRows(text){
   return out;
 }
 
-// Bewaar de herkomst en rijen van beide uploads.
-let SRC={name:null,at:0},GARMIN=[],HEVY=[],HEVY_SETS=[],HSRC=null,MERGE={hevy:0,over:0,kept:0};
+// Houd elke importbron apart; de activiteiten zelf blijven alleen in geheugen.
+let GSRC=null,ISRC=null,HSRC=null,GARMIN=[],INTERVALS=[],HEVY=[],HEVY_SETS=[];
 
 /* Hevy: groepeer de regels per set eerst tot één training. */
 // Maandafkortingen die in Hevy-datums kunnen voorkomen.
@@ -186,20 +186,63 @@ function hevyToRows(text){
   if(!out.length)throw new Error('Er zijn geen trainingen met een herkenbare datum in dit bestand.');
   return {rows:out,sets:exerciseSets};
 }
-/* Hevy is leidend voor krachttraining; Garmin vult alleen ontbrekende datums aan. */
-
-// Combineer beide bronnen en laat Hevy voorgaan op overlappende krachttrainingen.
-function mergeSources(g,h){
-  if(!h.length){MERGE={hevy:0,over:0,kept:0};return g}
-  const days=new Set(h.map(r=>r[0].slice(0,10)));
-  let over=0,kept=0;
-  const gk=g.filter(r=>{
-    if(r[2]!=='Strength Workout'&&r[2]!=='Krachttraining')return true;
-    if(days.has(r[0].slice(0,10))){over++;return false}
-    kept++;return true;
+// Serialize and validate the locally stored Hevy import.
+function serializeHevyImport(rows,sets,source){
+  return JSON.stringify({version:1,rows,sets,source});
+}
+function parseHevyImport(value){
+  const saved=JSON.parse(value);
+  const validDate=date=>typeof date==='string'&&Number.isFinite(new Date(date).getTime());
+  const validRows=Array.isArray(saved&&saved.rows)&&saved.rows.length>0&&saved.rows.every(row=>
+    Array.isArray(row)&&row.length===11&&validDate(row[0])&&row[1]==='strength'&&row[2]==='Strength Workout'
+  );
+  const validSets=Array.isArray(saved&&saved.sets)&&saved.sets.every(set=>
+    set&&typeof set==='object'&&validDate(set.d)&&typeof set.exercise==='string'&&(set.weight===null||Number.isFinite(set.weight))
+  );
+  const validSource=saved&&saved.source&&typeof saved.source.name==='string'&&Number.isFinite(saved.source.at);
+  if(!saved||saved.version!==1||!validRows||!validSets||!validSource)throw new Error('Saved Hevy data has an invalid format.');
+  return {rows:saved.rows,sets:saved.sets.map(set=>({...set,d:new Date(set.d)})),source:saved.source};
+}
+// Serialize and validate the locally stored Garmin import.
+function serializeGarminImport(rows,source){
+  return JSON.stringify({version:1,rows,source});
+}
+function parseGarminImport(value){
+  const saved=JSON.parse(value);
+  const validDate=date=>typeof date==='string'&&Number.isFinite(new Date(date).getTime());
+  const validValue=value=>value===null||Number.isFinite(value);
+  const validRows=Array.isArray(saved&&saved.rows)&&saved.rows.length>0&&saved.rows.every(row=>
+    Array.isArray(row)&&row.length===11&&validDate(row[0])&&typeof row[1]==='string'&&
+    typeof row[2]==='string'&&row[2].length>0&&typeof row[3]==='string'&&row.slice(4).every(validValue)
+  );
+  const validSource=saved&&saved.source&&typeof saved.source.name==='string'&&Number.isFinite(saved.source.at);
+  if(!saved||saved.version!==1||!validRows||!validSource)throw new Error('Saved Garmin data has an invalid format.');
+  return {rows:saved.rows,source:saved.source};
+}
+/* Hevy replaces other strength entries for the same day. */
+// Combine imports in priority order: Hevy, then Intervals.icu, then Garmin.
+function mergeSources(garmin,intervals,hevy){
+  const activityKey=row=>row[0].slice(0,16)+'|'+groupOf(row[2],row[4],row[10]);
+  const durationToleranceSeconds=120;
+  const intervalIndex=new Map();
+  intervals.forEach(row=>{
+    const key=activityKey(row);
+    if(!intervalIndex.has(key))intervalIndex.set(key,[]);
+    intervalIndex.get(key).push(row);
   });
-  MERGE={hevy:h.length,over,kept};
-  return gk.concat(h);
+  const uniqueGarmin=garmin.filter(row=>{
+    const key=activityKey(row);
+    const matches=intervalIndex.get(key)||[];
+    return !matches.some(interval=>{
+      const garminDuration=row[5],intervalDuration=interval[5];
+      return !Number.isFinite(garminDuration)||!Number.isFinite(intervalDuration)||Math.abs(garminDuration-intervalDuration)<=durationToleranceSeconds;
+    });
+  });
+  const hevyDays=new Set(hevy.map(row=>row[0].slice(0,10)));
+  const otherStrength=(intervals.concat(uniqueGarmin)).filter(row=>
+    groupOf(row[2],row[4],row[10])!=='strength'||!hevyDays.has(row[0].slice(0,10))
+  );
+  return otherStrength.concat(hevy);
 }
 // Zoek de meest recente datum in een reeks CSV-rijen.
 const lastOf=a=>a.reduce((m,r)=>r[0]>m?r[0]:m,'');

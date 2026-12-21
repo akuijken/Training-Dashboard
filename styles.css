@@ -41,8 +41,10 @@ header{display:flex;flex-direction:column;gap:12px 24px;align-items:flex-start}
 h1{margin:0;font-size:28px;line-height:1.1;font-weight:700;letter-spacing:-.02em;text-wrap:balance}
 .sub{margin:4px 0 0;color:var(--ink2);font-size:13px}
 .filters{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
+.volume-content{display:flex;flex-direction:column;gap:16px}
+.volume-content .ch{margin-bottom:0}
 .header-controls{display:flex;flex-direction:column;align-items:flex-start;gap:8px}
-.upload-row{display:flex;gap:8px}
+.upload-row{display:flex;flex-wrap:wrap;gap:8px}
 .api-panel{max-width:560px;padding:12px;background:var(--surface);border:1px solid var(--border);border-radius:8px}
 .api-form{display:flex;flex-wrap:wrap;align-items:end;gap:8px;margin-top:8px}
 .api-key-field{display:flex;flex:1;flex-direction:column;gap:4px;min-width:220px;color:var(--ink2);font-size:12px}
@@ -63,8 +65,8 @@ h1{margin:0;font-size:28px;line-height:1.1;font-weight:700;letter-spacing:-.02em
 .seg button:hover{color:var(--ink)}
 .seg button[aria-pressed="true"]{background:var(--ink);color:var(--surface)}
 button:focus-visible,input:focus-visible{outline:2px solid var(--run);outline-offset:2px}
-/* Kaarten en kerncijfers boven de grafieken. */
-.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+/* Kaarten en kerncijfers. */
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:16px}
 .card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px;min-width:0}
 .kpi .lab{color:var(--ink2);font-size:12px;font-weight:500;letter-spacing:.04em;text-transform:uppercase}
 .kpi .val{font-size:32px;font-weight:700;letter-spacing:-.02em;line-height:1.15;margin-top:6px;white-space:nowrap}
@@ -113,7 +115,7 @@ td.t{white-space:normal;min-width:140px}
 .foot{color:var(--ink2);font-size:12px;margin:0}
 /* Toon dashboardinhoud pas na het uploaden van gegevens. */
 body:not(.has-data) #kpis,body:not(.has-data) .card,body:not(.has-data) .pair,body:not(.has-data) .foot{display:none!important}
-body:not(.has-data) #periodSeg,body:not(.has-data) #sportSeg{display:none}
+body:not(.has-data) #periodSeg{display:none}
 /* Uploadknoppen, meldingen en de sleepindicatie. */
 .upload{font:inherit;font-size:13px;font-weight:600;color:var(--surface);background:var(--ink);border:0;border-radius:8px;padding:8px 14px;cursor:pointer}
 .upload.ghost{background:transparent;color:var(--ink2);border:1px solid var(--border);font-weight:500}

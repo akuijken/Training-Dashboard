@@ -11,14 +11,20 @@ function layout(period=state.period){
   const weeks=[];for(let i=n-1;i>=0;i--)weeks.push(addDays(last,-7*i));
   return {last,n,weeks,start:weeks[0],end:addDays(last,7),capped:want>span,first};
 }
-// Controleer of een activiteit bij de gekozen sport hoort.
-function inSport(r,sport){return sport==='all'||r.g===sport}
-// Kies activiteiten binnen een datumreeks en sportgroep.
-function pick(a,b,sport){return rows.filter(r=>r.d>=a&&r.d<b&&inSport(r,sport))}
+// Kies activiteiten binnen een datumreeks.
+function pick(a,b){return rows.filter(r=>r.d>=a&&r.d<b)}
 // Tel aantallen, afstand, tijd en calorieën bij elkaar op.
 function sum(list){return list.reduce((t,r)=>({c:t.c+1,km:t.km+(r.km||0),sec:t.sec+(r.sec||0),kcal:t.kcal+(r.kcal||0)}),{c:0,km:0,sec:0,kcal:0})}
-// Geef de sporten terug die voor de huidige selectie meetellen.
-function sportGroups(){return state.sport==='all'?PRESENT:[state.sport]}
+// Geef sporten terug die voorkomen in de volumelegenda.
+function sportGroups(){return PRESENT}
+function visibleSportGroups(){
+  const groups=sportGroups();
+  if(groups.length<2)return groups;
+  const visible=groups.filter(g=>!state.hide[g]);
+  if(visible.length)return visible;
+  state.hide[groups[0]]=false;save();
+  return [groups[0]];
+}
 
 /* Tooltip bij grafiekpunten. */
 const tip=$('tip');
@@ -37,12 +43,14 @@ document.addEventListener('pointermove',showTip);
 document.addEventListener('pointerdown',showTip);
 document.addEventListener('pointerleave',()=>{tip.style.display='none'});
 
-/* Kerncijfers boven de grafieken. */
+/* Kerncijfers voor de periode en zichtbare sporten. */
 // Bereken de cijfers en vergelijking met de vorige periode.
 function drawKpis(){
-  const L=layout(),cur=sum(pick(L.start,L.end,state.sport));
+  const L=layout(),groups=visibleSportGroups();
+  const selected=(start,end)=>pick(start,end).filter(r=>groups.includes(r.g));
+  const cur=sum(selected(L.start,L.end));
   const prevStart=addDays(L.start,-7*L.n);
-  const prev=state.period!=='all'&&!L.capped&&prevStart>=L.first?sum(pick(prevStart,L.start,state.sport)):null;
+  const prev=state.period!=='all'&&!L.capped&&prevStart>=L.first?sum(selected(prevStart,L.start)):null;
   const pn=$('periodNote');pn.hidden=!L.capped;
   if(L.capped)pn.textContent='Your data starts on '+fmtDate(rows[0].d)+', so this period shows everything since then.';
   const defs=[
@@ -101,7 +109,7 @@ function weekly(){
   }
   const map={};
   starts.forEach(w=>{const o={items:[]};ORDER.forEach(g=>{o[g]=0;o['c_'+g]=0});map[ymd(w)]=o});
-  pick(L.start,L.end,state.sport).forEach(r=>{
+  pick(L.start,L.end).forEach(r=>{
     const k=ymd(dayView?r.d:weekStart(r.d));if(!map[k])return;
     // Reken tijd om naar uren en zwemafstand van meters naar kilometers.
     map[k][r.g]+=state.metric==='h'?(r.sec||0)/3600:(r.km||0)/(r.g==='swim'?1000:1);
@@ -138,24 +146,24 @@ function drawLegend(groups){
 $('weeklyLegend').addEventListener('click',e=>{
   const b=e.target.closest('button[data-g]');if(!b)return;
   const g=b.dataset.g,groups=sportGroups();
-  if(!state.hide[g]&&groups.filter(x=>!state.hide[x]).length<=1)return; /* minstens één sport zichtbaar */
-  state.hide[g]=!state.hide[g];save();drawWeekly();
+  if(!state.hide[g]&&visibleSportGroups().length<=1)return; /* minstens één sport zichtbaar */
+  state.hide[g]=!state.hide[g];save();drawKpis();drawWeekly();
 });
 // Teken staven, gemiddelden, assen en uitleg voor het volumeoverzicht.
 function drawWeekly(){
   const {L,data}=weekly(),box=$('weeklyChart');
   const dayView=state.gran==='d',unit=dayView?1:7,per=dayView?'day':'week',win='4 weeks';
   const all=sportGroups();
-  const groups=all.length>1?all.filter(g=>!state.hide[g]):all;
+  const groups=visibleSportGroups();
   drawLegend(all);
-  $('weeklyNote').textContent=(state.metric==='h'?'Training time':'Distance')+' per '+per+(dayView?'.':'; weeks start on Monday.')+(all.length>1?' Click a sport in the legend to hide it from the chart and averages.':'');
+  $('weeklyNote').textContent=(state.metric==='h'?'Training time':'Distance')+' per '+per+(dayView?'.':'; weeks start on Monday.')+(all.length>1?' Click a sport in the legend to hide it from the chart, averages, and key figures.':'');
   const totals=data.map(d=>groups.reduce((t,g)=>t+d[g],0));
   const WS=bucketSeries(groups),idxOf=d=>Math.round((weekStart(d.w)-WS.first)/(7*864e5));
   const avgH=data.map(d=>WS.ah[idxOf(d)]??null),avgK=data.map(d=>WS.ak[idxOf(d)]??null);
   const sameAvg=state.metric==='h'?avgH:avgK,otherAvg=state.metric==='h'?avgK:avgH;
   const fmtK=v=>v==null?'-':nf1.format(v)+' km';
   const al=$('avgLegend');
-  al.innerHTML='<span><svg width="24" height="8" aria-hidden="true"><line x1="0" x2="24" y1="4" y2="4" stroke="var(--ink)" stroke-width="2.5"/></svg>Average hours per week</span><span><svg width="24" height="8" aria-hidden="true"><line x1="0" x2="24" y1="4" y2="4" stroke="var(--ink)" stroke-width="2.5" stroke-dasharray="7 3"/></svg>Average kilometers per week</span><span>Rolling average for the previous '+win+', with all visible sports combined. The alternate measure is shown on the right axis ('+(state.metric==='h'?'km':'hours')+').</span>';
+  al.innerHTML='<span><svg width="24" height="8" aria-hidden="true"><line x1="0" x2="24" y1="4" y2="4" stroke="var(--ink)" stroke-width="1.5"/></svg>Average hours per week</span><span><svg width="24" height="8" aria-hidden="true"><line x1="0" x2="24" y1="4" y2="4" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="7 3"/></svg>Average kilometers per week</span><span>Rolling average for the previous '+win+', with all visible sports combined. The alternate measure is shown on the right axis ('+(state.metric==='h'?'km':'hours')+').</span>';
   const W=Math.max(300,box.clientWidth),H=278,m={l:40,r:42,t:18,b:42};
   const iw=W-m.l-m.r,ih=H-m.t-m.b,n=data.length,bw=iw/n;
   const ny=niceMax(Math.max(...totals,...sameAvg.filter(v=>v!=null),0.1)*1.05),y=v=>m.t+ih-v/ny.max*ih;
@@ -208,12 +216,13 @@ function drawWeekly(){
   });
   const lineOf=(vals,sc,dash,mark)=>{
     // Teken gemiddelden met verschillende lijnen voor beide meeteenheden.
+    if(!state.showAverages)return '';
     const pts=vals.map((v,i)=>v==null?null:[m.l+(i+0.5)*bw,sc(v)]).filter(Boolean);
     if(pts.length<2)return '';
     const p=pts.map(q=>q[0].toFixed(1)+','+q[1].toFixed(1)).join(' '),e=pts[pts.length-1];
-    let o=`<polyline points="${p}" fill="none" stroke="var(--surface)" stroke-width="5" stroke-linejoin="round" stroke-linecap="round" opacity=".85" pointer-events="none"/>`;
-    o+=`<polyline points="${p}" fill="none" stroke="var(--ink)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="${dash?'butt':'round'}"${dash?` stroke-dasharray="${dash}"`:''} pointer-events="none"/>`;
-    o+=mark==='c'?`<circle cx="${e[0]}" cy="${e[1]}" r="4.5" fill="var(--ink)" stroke="var(--surface)" stroke-width="2" pointer-events="none"/>`:`<rect x="${e[0]-4}" y="${e[1]-4}" width="8" height="8" fill="var(--ink)" stroke="var(--surface)" stroke-width="2" pointer-events="none"/>`;
+    let o=`<polyline points="${p}" fill="none" stroke="var(--surface)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" opacity=".85" pointer-events="none"/>`;
+    o+=`<polyline points="${p}" fill="none" stroke="var(--ink)" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="${dash?'butt':'round'}"${dash?` stroke-dasharray="${dash}"`:''} pointer-events="none"/>`;
+    o+=mark==='c'?`<circle cx="${e[0]}" cy="${e[1]}" r="3.5" fill="var(--ink)" stroke="var(--surface)" stroke-width="1.5" pointer-events="none"/>`:`<rect x="${e[0]-3}" y="${e[1]-3}" width="6" height="6" fill="var(--ink)" stroke="var(--surface)" stroke-width="1.5" pointer-events="none"/>`;
     return o;
   };
   const hSc=state.metric==='h'?y:yR,kSc=state.metric==='h'?yR:y;
@@ -428,7 +437,7 @@ function drawHeat(){
   const all=sportGroups(),groups=all.filter(g=>!state.heatHide[g]);
   drawHeatSportLegend(all);
   const day={};
-  pick(first,end,state.sport).filter(r=>groups.includes(r.g)).forEach(r=>{const k=ymd(r.d);(day[k]=day[k]||{h:0,items:[]});day[k].h+=(r.sec||0)/3600;day[k].items.push(r)});
+  pick(first,end).filter(r=>groups.includes(r.g)).forEach(r=>{const k=ymd(r.d);(day[k]=day[k]||{h:0,items:[]});day[k].h+=(r.sec||0)/3600;day[k].items.push(r)});
   const cs=12,gp=3,l=30,t=34,W=l+n*(cs+gp)+10,H=t+7*(cs+gp);
   HEAT.n=n;HEAT.l=l;HEAT.col=cs+gp;
   let s=`<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" style="width:${W}px;max-width:none" role="img" aria-label="Calendar with training time per day, all years">`;
