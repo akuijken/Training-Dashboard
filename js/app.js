@@ -1,5 +1,5 @@
 // Stel standaardfilters in en laad opgeslagen keuzes voor verborgen sporten.
-const state={period:'104',trendPeriod:'104',metric:'h',gran:'w',trendWin:'91',showAverages:true,hide:Object.fromEntries(ORDER.map(g=>[g,!['strength','run','ride'].includes(g)])),heatHide:Object.fromEntries(ORDER.map(g=>[g,false]))};
+const state={page:'training',period:'104',trendPeriod:'104',metric:'h',gran:'w',trendWin:'91',showAverages:true,wellnessShowWeeklyAverage:true,wellnessShowMonthlyAverage:false,wellnessShowRestingHr:true,wellnessShowMaxHr:true,wellnessYAxisScale:{},hide:Object.fromEntries(ORDER.map(g=>[g,!['strength','run','ride'].includes(g)])),heatHide:Object.fromEntries(ORDER.map(g=>[g,false]))};
 if(!['28','91'].includes(state.trendWin))state.trendWin='28';
 // Herstel de verborgen sporten uit de vorige sessie.
 try{
@@ -15,6 +15,7 @@ function say(text,err){const m=$('csvMsg');m.hidden=false;m.className='msg'+(err
 const INTERVALS_KEY_STORAGE='mt_intervals_api_key';
 const GARMIN_STORAGE_KEY='mt_garmin_csv_v1';
 const HEVY_STORAGE_KEY='mt_hevy_csv_v1';
+let wellnessError='',wellnessLoading=false,wellnessLoaded=false;
 // Maak de bronvermelding voor de ingelezen bestanden.
 function srcText(){
   const gl=lastOf(GARMIN),hl=lastOf(HEVY);
@@ -140,12 +141,10 @@ function loadFile(file,kind){
   };
   fr.readAsText(file);
 }
-// Haal activiteiten rechtstreeks met de ingevoerde key op bij Intervals.icu.
-async function loadIntervals(key){
-  const query=new URLSearchParams({oldest:'1970-01-01',newest:ymd(new Date())});
+async function intervalsJSON(url,key,resource){
   let response;
   try{
-    response=await fetch(`https://intervals.icu/api/v1/athlete/0/activities?${query}`,{
+    response=await fetch(url,{
       headers:{Authorization:'Basic '+btoa('API_KEY:'+key),Accept:'application/json'}
     });
   }catch(e){
@@ -153,14 +152,31 @@ async function loadIntervals(key){
   }
   if(!response.ok){
     if(response.status===401)throw new Error('The API key was not accepted. Check it in Intervals.icu and try again.');
-    if(response.status===403)throw new Error('Intervals.icu denied access. Check that the key has access to your activities.');
+    if(response.status===403)throw new Error(`Intervals.icu denied access. Check that the key has access to your ${resource==='wellness'?'wellness data':'activities'}.`);
     if(response.status===429)throw new Error('Intervals.icu rate limit reached. Wait a little before trying again.');
     throw new Error(`Intervals.icu returned an error (${response.status}).`);
   }
-  let activities;
-  try{activities=await response.json()}catch(e){throw new Error('Intervals.icu returned invalid activity data.')}
-  INTERVALS=intervalsToRows(activities);ISRC={at:Date.now()};
-  refresh();
+  try{return await response.json()}catch(e){throw new Error(`Intervals.icu returned invalid ${resource} data.`)}
+}
+// Haal activiteiten en wellnessrecords rechtstreeks op met de ingevoerde key.
+async function loadIntervals(key){
+  const query=new URLSearchParams({oldest:'1970-01-01',newest:ymd(new Date())});
+  const wellnessUrl=`https://intervals.icu/api/v1/athlete/0/wellness.json?${query}`;
+  wellnessLoading=true;wellnessError='';wellnessLoaded=false;WELLNESS=[];drawWellnessCharts();
+  const wellnessRequest=intervalsJSON(wellnessUrl,key,'wellness').then(records=>{
+    WELLNESS=wellnessToRows(records);wellnessLoaded=true;
+  }).catch(error=>{
+    WELLNESS=[];wellnessError=error.message||'Could not load wellness data.';
+  }).finally(()=>{
+    wellnessLoading=false;drawWellnessCharts();
+  });
+  try{
+    const activities=await intervalsJSON(`https://intervals.icu/api/v1/athlete/0/activities?${query}`,key,'activity');
+    INTERVALS=intervalsToRows(activities);ISRC={at:Date.now()};
+    refresh();
+  }finally{
+    await wellnessRequest;
+  }
 }
 async function loadIntervalsWithStatus(key,remember){
   const button=$('intervalsLoadBtn');
@@ -237,9 +253,60 @@ function bind(id,key){
 }
 
 // Teken de kerncijfers en alle grafieken opnieuw.
-function render(){drawKpis();drawCharts();drawHeat()}
+function render(){
+  if(rows.length){drawKpis();drawCharts();drawHeat()}
+  drawWellnessCharts();
+}
 // Koppel de zichtbare filtergroepen aan hun instellingen.
-bind('periodSeg','period');bind('trendPeriodSeg','trendPeriod');bind('metricSeg','metric');bind('granSeg','gran');bind('paceWin','trendWin');bind('speedWin','trendWin');bind('strengthWin','trendWin');
+bind('periodSeg','period');bind('wellnessPeriodSeg','period');bind('trendPeriodSeg','trendPeriod');bind('metricSeg','metric');bind('granSeg','gran');bind('paceWin','trendWin');bind('speedWin','trendWin');bind('strengthWin','trendWin');
+const pageTabs=[$('trainingTab'),$('wellnessTab')],pagePanels={training:$('trainingPage'),wellness:$('wellnessPage')};
+function activatePage(page,focus=false){
+  state.page=page;
+  pageTabs.forEach(tab=>{
+    const active=tab.dataset.page===page;
+    tab.setAttribute('aria-selected',String(active));tab.tabIndex=active?0:-1;
+    if(active&&focus)tab.focus();
+  });
+  Object.entries(pagePanels).forEach(([name,panel])=>{panel.hidden=name!==page});
+  if(page==='wellness')drawWellnessCharts();
+}
+pageTabs.forEach((tab,index)=>{
+  tab.addEventListener('click',()=>activatePage(tab.dataset.page));
+  tab.addEventListener('keydown',event=>{
+    let next;
+    if(event.key==='ArrowRight')next=(index+1)%pageTabs.length;
+    else if(event.key==='ArrowLeft')next=(index+pageTabs.length-1)%pageTabs.length;
+    else if(event.key==='Home')next=0;
+    else if(event.key==='End')next=pageTabs.length-1;
+    else return;
+    event.preventDefault();activatePage(pageTabs[next].dataset.page,true);
+  });
+});
+activatePage(state.page);
+[
+  ['wellnessWeeklyAvgLinesBtn','wellnessShowWeeklyAverage'],
+  ['wellnessMonthlyAvgLinesBtn','wellnessShowMonthlyAverage']
+].forEach(([id,key])=>{
+  $(id).addEventListener('click',e=>{
+    state[key]=!state[key];e.currentTarget.setAttribute('aria-pressed',String(state[key]));drawWellnessCharts();
+  });
+});
+[
+  ['wellnessRestingHrToggle','wellnessShowRestingHr'],
+  ['wellnessMaxHrToggle','wellnessShowMaxHr']
+].forEach(([id,key])=>{
+  $(id).addEventListener('change',e=>{state[key]=e.currentTarget.checked;drawWellnessCharts()});
+});
+['sleepDurationChart','sleepQualityChart','wellnessHrChart','hrvSwcChart','stepsChart','floorsChart'].forEach(chartId=>{
+  const input=$('wellnessScale-'+chartId),output=$('wellnessScaleValue-'+chartId);
+  state.wellnessYAxisScale[chartId]=Number(input.value);
+  input.addEventListener('input',event=>{
+    const value=Number(event.currentTarget.value);
+    state.wellnessYAxisScale[chartId]=value;
+    output.textContent=value+'%';
+    drawWellnessCharts();
+  });
+});
 $('avgLinesBtn').addEventListener('click',e=>{state.showAverages=!state.showAverages;e.currentTarget.setAttribute('aria-pressed',String(state.showAverages));drawCharts()});
 // Werk de grafieken bij wanneer een drempel of filter verandert.
 ['excludeSlowRuns','excludeSlowRides'].forEach(id=>$(id).addEventListener('change',drawCharts));
@@ -248,6 +315,7 @@ $('rideSpeedThreshold').addEventListener('change',updateRideThreshold);
 $('strengthExercise').addEventListener('input',drawCharts);
 $('strengthMinKg').addEventListener('input',updateStrengthThreshold);
 drawHeatLegend();
+drawWellnessCharts();
 // Toon de uploadinstructie zolang er nog geen gegevens zijn geladen.
 (function(){
   say('Upload a Garmin or Hevy CSV file, or load activities from Intervals.icu.');
@@ -264,4 +332,4 @@ try{
 }catch(error){say('Browser storage is unavailable; the Intervals.icu API key cannot be remembered.',true)}
 
 // Pas de grafieken opnieuw aan wanneer de venstergrootte verandert.
-let rt;new ResizeObserver(()=>{clearTimeout(rt);rt=setTimeout(drawCharts,80)}).observe(document.body);
+let rt;new ResizeObserver(()=>{clearTimeout(rt);rt=setTimeout(()=>{drawCharts();drawWellnessCharts()},80)}).observe(document.body);

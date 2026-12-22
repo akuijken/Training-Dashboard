@@ -39,12 +39,18 @@
   <!-- Hier verschijnen uploadmeldingen en foutmeldingen. -->
   <p class="msg" id="csvMsg" role="status" aria-live="polite">Upload a Garmin or Hevy CSV file, or load activities from Intervals.icu.</p>
 
+  <nav class="page-tabs" role="tablist" aria-label="Dashboard data">
+    <button type="button" class="page-tab" id="trainingTab" role="tab" aria-selected="true" aria-controls="trainingPage" data-page="training">Training Data</button>
+    <button type="button" class="page-tab" id="wellnessTab" role="tab" aria-selected="false" aria-controls="wellnessPage" data-page="wellness" tabindex="-1">Wellness Data</button>
+  </nav>
+
+  <main id="trainingPage" role="tabpanel" aria-labelledby="trainingTab">
   <!-- Trainingsvolume per week of dag, met gemiddelden en sportlegenda. -->
   <section class="card">
     <div class="volume-content">
       <div class="ch">
         <div>
-          <h2>Volume Overview</h2>
+          <h2>Training Volume Overview</h2>
           <p class="note" id="weeklyNote"></p>
         </div>
       </div>
@@ -208,11 +214,160 @@
 
   <!-- Toelichting bij de gebruikte gegevens. -->
   <p class="foot">Source: Intervals.icu API or uploaded Garmin/Hevy CSV files. Training Stress Score is 0 in Garmin exports for every activity and is therefore not used. Incident detections and meditation are excluded.</p>
+  </main>
+
+  <main id="wellnessPage" role="tabpanel" aria-labelledby="wellnessTab" hidden>
+    <div class="filters wellness-filters">
+      <div class="seg" role="group" aria-label="Period" id="wellnessPeriodSeg">
+        <button type="button" data-v="4" title="Last 4 weeks">1 month</button>
+        <button type="button" data-v="13">3 months</button>
+        <button type="button" data-v="26">6 months</button>
+        <button type="button" data-v="52">1 year</button>
+        <button type="button" data-v="104">2 years</button>
+        <button type="button" data-v="156">3 years</button>
+        <button type="button" data-v="208">4 years</button>
+        <button type="button" data-v="260">5 years</button>
+        <button type="button" data-v="all">All</button>
+      </div>
+      <div class="seg" role="group" aria-label="Average lines">
+        <button type="button" id="wellnessWeeklyAvgLinesBtn" aria-pressed="true">Weekly average lines</button>
+        <button type="button" id="wellnessMonthlyAvgLinesBtn" aria-pressed="false">Monthly average lines</button>
+      </div>
+    </div>
+    <p class="note wellness-scale-note">Each chart has an independent y-axis range. Lower settings zoom in; outliers may fall outside the chart.</p>
+    <p class="wellness-status note" id="wellnessStatus" role="status" aria-live="polite"></p>
+
+    <section class="card wellness-section" aria-labelledby="sleepSectionTitle">
+      <h2 id="sleepSectionTitle">Sleep</h2>
+      <div class="wellness-chart-stack">
+        <section class="wellness-chart-item" aria-labelledby="sleepDurationTitle">
+          <div class="wellness-chart-head">
+            <h3 id="sleepDurationTitle">Sleep Duration</h3>
+            <label class="wellness-y-scale">Y-axis range
+              <input type="range" id="wellnessScale-sleepDurationChart" data-chart="sleepDurationChart" min="20" max="100" step="5" value="100" aria-label="Sleep Duration y-axis range">
+              <output id="wellnessScaleValue-sleepDurationChart" for="wellnessScale-sleepDurationChart">100%</output>
+            </label>
+            <div class="legend">
+              <span><i class="wellness-green"></i>&gt;8 h</span>
+              <span><i class="wellness-orange"></i>7–8 h</span>
+              <span><i class="wellness-red"></i>&lt;7 h</span>
+              <span><i class="ln wellness-weekly-swatch"></i>Weekly average</span>
+              <span><i class="ln wellness-monthly-swatch"></i>Monthly average</span>
+            </div>
+          </div>
+          <div class="chart" id="sleepDurationChart"></div>
+        </section>
+        <section class="wellness-chart-item" aria-labelledby="sleepQualityTitle">
+          <div class="wellness-chart-head">
+            <h3 id="sleepQualityTitle">Sleep Quality</h3>
+            <label class="wellness-y-scale">Y-axis range
+              <input type="range" id="wellnessScale-sleepQualityChart" data-chart="sleepQualityChart" min="20" max="100" step="5" value="100" aria-label="Sleep Quality y-axis range">
+              <output id="wellnessScaleValue-sleepQualityChart" for="wellnessScale-sleepQualityChart">100%</output>
+            </label>
+            <div class="legend">
+              <span><i class="wellness-green"></i>Q1/Q2</span>
+              <span><i class="wellness-orange"></i>Q3</span>
+              <span><i class="wellness-red"></i>Q4</span>
+              <span><i class="ln wellness-green"></i>Average ≤Q2.5</span>
+              <span><i class="ln wellness-orange"></i>Average &gt;Q2.5 and &lt;Q3.5</span>
+              <span><i class="ln wellness-red"></i>Average ≥Q3.5</span>
+            </div>
+          </div>
+          <div class="chart" id="sleepQualityChart"></div>
+        </section>
+      </div>
+    </section>
+
+    <section class="card wellness-section" aria-labelledby="heartRateSectionTitle">
+      <h2 id="heartRateSectionTitle">Heart Rate</h2>
+      <div class="wellness-chart-stack">
+        <section class="wellness-chart-item" aria-labelledby="heartRateTitle">
+          <div class="wellness-chart-head">
+            <h3 id="heartRateTitle">Heart Rate</h3>
+            <label class="wellness-y-scale">Y-axis range
+              <input type="range" id="wellnessScale-wellnessHrChart" data-chart="wellnessHrChart" min="20" max="100" step="5" value="100" aria-label="Heart Rate y-axis range">
+              <output id="wellnessScaleValue-wellnessHrChart" for="wellnessScale-wellnessHrChart">100%</output>
+            </label>
+            <div class="wellness-chart-controls">
+              <div class="wellness-series-controls" role="group" aria-label="Heart rate series">
+                <label><input type="checkbox" id="wellnessRestingHrToggle" checked><i class="wellness-blue"></i>Resting HR</label>
+                <label><input type="checkbox" id="wellnessMaxHrToggle" checked><i class="wellness-red"></i>Max HR</label>
+              </div>
+              <div class="legend">
+                <span><i class="ln wellness-weekly-swatch"></i>Weekly average</span>
+                <span><i class="ln wellness-monthly-swatch"></i>Monthly average</span>
+              </div>
+            </div>
+          </div>
+          <div class="chart" id="wellnessHrChart"></div>
+        </section>
+        <section class="wellness-chart-item" aria-labelledby="hrvSwcTitle">
+          <div class="wellness-chart-head">
+            <h3 id="hrvSwcTitle">HRV (SWC)</h3>
+            <label class="wellness-y-scale">Y-axis range
+              <input type="range" id="wellnessScale-hrvSwcChart" data-chart="hrvSwcChart" min="20" max="100" step="5" value="100" aria-label="HRV y-axis range">
+              <output id="wellnessScaleValue-hrvSwcChart" for="wellnessScale-hrvSwcChart">100%</output>
+            </label>
+            <div class="legend">
+              <span><i class="wellness-swc-band"></i>SWC band</span>
+              <span><i class="ln wellness-baseline-swatch"></i>Baseline</span>
+              <span><i class="ln wellness-critical-swatch"></i>Critical low</span>
+              <span><i class="wellness-green"></i>Balanced</span>
+              <span><i class="wellness-orange"></i>Unbalanced</span>
+              <span><i class="wellness-red"></i>Low</span>
+            </div>
+          </div>
+          <div class="chart" id="hrvSwcChart"></div>
+        </section>
+      </div>
+    </section>
+
+    <section class="card wellness-section" aria-labelledby="dailyActivitySectionTitle">
+      <h2 id="dailyActivitySectionTitle">Daily Activity</h2>
+      <div class="wellness-chart-stack">
+        <section class="wellness-chart-item" aria-labelledby="stepsTitle">
+          <div class="wellness-chart-head">
+            <h3 id="stepsTitle">Steps</h3>
+            <label class="wellness-y-scale">Y-axis range
+              <input type="range" id="wellnessScale-stepsChart" data-chart="stepsChart" min="20" max="100" step="5" value="100" aria-label="Steps y-axis range">
+              <output id="wellnessScaleValue-stepsChart" for="wellnessScale-stepsChart">100%</output>
+            </label>
+            <div class="legend">
+              <span><i class="wellness-green"></i>&gt;10,000</span>
+              <span><i class="wellness-orange"></i>7,000–10,000</span>
+              <span><i class="wellness-red"></i>&lt;7,000</span>
+              <span><i class="ln wellness-weekly-swatch"></i>Weekly average</span>
+              <span><i class="ln wellness-monthly-swatch"></i>Monthly average</span>
+            </div>
+          </div>
+          <div class="chart" id="stepsChart"></div>
+        </section>
+        <section class="wellness-chart-item" aria-labelledby="floorsTitle">
+          <div class="wellness-chart-head">
+            <h3 id="floorsTitle">Floors Climbed</h3>
+            <label class="wellness-y-scale">Y-axis range
+              <input type="range" id="wellnessScale-floorsChart" data-chart="floorsChart" min="20" max="100" step="5" value="100" aria-label="Floors Climbed y-axis range">
+              <output id="wellnessScaleValue-floorsChart" for="wellnessScale-floorsChart">100%</output>
+            </label>
+            <div class="legend">
+              <span><i class="wellness-green"></i>&gt;10</span>
+              <span><i class="wellness-orange"></i>7–10</span>
+              <span><i class="wellness-red"></i>&lt;7</span>
+              <span><i class="ln wellness-weekly-swatch"></i>Weekly average</span>
+              <span><i class="ln wellness-monthly-swatch"></i>Monthly average</span>
+            </div>
+          </div>
+          <div class="chart" id="floorsChart"></div>
+        </section>
+      </div>
+    </section>
+  </main>
 </div>
 <div class="tip" id="tip" role="tooltip"></div>
 
 <!-- Laad eerst gegevensfuncties, daarna grafieken en ten slotte de bediening. -->
 <script src="js/data.js"></script>
+<script src="js/hrv.js"></script>
 <script src="js/charts.js"></script>
 <script src="js/app.js"></script>
 </body></html>

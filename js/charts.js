@@ -491,6 +491,280 @@ $('heatSportLegend').addEventListener('click',e=>{
 });
 $('heatChart').addEventListener('scroll',updHeatYear);
 
+/* Daily wellness charts share axes, tooltips, threshold dots, and weekly means. */
+function wellnessSegments(points,maxGapDays=1.5,dateOf=point=>point.d){
+  const parts=[];let part=[];
+  points.forEach(point=>{
+    if(part.length&&(dateOf(point)-dateOf(part[part.length-1]))/864e5>maxGapDays){parts.push(part);part=[]}
+    part.push(point);
+  });
+  if(part.length)parts.push(part);
+  return parts;
+}
+function wellnessWeeklyMeans(points){
+  const buckets=new Map();
+  points.forEach(point=>{
+    const start=weekStart(point.d),key=ymd(start);
+    if(!buckets.has(key))buckets.set(key,{start,values:[],dates:[]});
+    const bucket=buckets.get(key);bucket.values.push(point.v);bucket.dates.push(+point.d);
+  });
+  return [...buckets.values()].map(bucket=>({
+    weekStart:bucket.start,
+    d:new Date(bucket.dates.reduce((sum,date)=>sum+date,0)/bucket.dates.length),
+    v:mean(bucket.values)
+  }));
+}
+function wellnessMonthlyMeans(points){
+  const buckets=new Map();
+  points.forEach(point=>{
+    const start=new Date(point.d.getFullYear(),point.d.getMonth(),1),key=ymd(start);
+    if(!buckets.has(key))buckets.set(key,{start,values:[],dates:[]});
+    const bucket=buckets.get(key);bucket.values.push(point.v);bucket.dates.push(+point.d);
+  });
+  return [...buckets.values()].map(bucket=>({
+    monthStart:bucket.start,
+    d:new Date(bucket.dates.reduce((sum,date)=>sum+date,0)/bucket.dates.length),
+    v:mean(bucket.values)
+  }));
+}
+function wellnessChart(boxId,label,L,series,options={}){
+  const box=$(boxId),points=series.flatMap(item=>item.points),axisValues=points.map(point=>point.v).concat(options.extraValues||[]);
+  if(!axisValues.length){box.innerHTML=`<div class="empty">${esc(options.emptyMessage||'No readings available in this period.')}</div>`;return null}
+  const W=Math.max(280,box.clientWidth),H=250,m={l:56,r:12,t:16,b:42},iw=W-m.l-m.r,ih=H-m.t-m.b;
+  let y0,y1,ticks;
+  if(options.fixedY){
+    y0=options.fixedY.min;y1=options.fixedY.max;ticks=options.fixedY.ticks;
+  }else{
+    const lo=Math.min(...axisValues),hi=Math.max(...axisValues),pad=(hi-lo)*0.08||Math.max(Math.abs(hi)*0.05,0.5);
+    const min=Math.max(options.nonNegative?0:-Infinity,lo-pad),max=hi+pad,step=niceStep((max-min)/5);
+    y0=Math.floor(min/step)*step;y1=Math.max(y0+step,Math.ceil(max/step)*step);
+    ticks=[];for(let value=y0;value<=y1+step*1e-6&&ticks.length<8;value+=step)ticks.push(value);
+  }
+  const requestedScale=state.wellnessYAxisScale&&Number(state.wellnessYAxisScale[boxId]);
+  const scale=Number.isFinite(requestedScale)&&requestedScale>0?Math.min(100,Math.max(20,requestedScale))/100:1;
+  if(scale<1){
+    const center=points.length?median(points.map(point=>point.v)):(y0+y1)/2,halfRange=(y1-y0)*scale/2;
+    y0=center-halfRange;y1=center+halfRange;
+    const step=niceStep((y1-y0)/5),firstTick=Math.ceil(y0/step)*step;
+    ticks=[];for(let value=firstTick;value<y1&&ticks.length<8;value+=step)ticks.push(value);
+  }
+  const x=date=>m.l+(date-L.start)/(L.end-L.start)*iw;
+  const y=value=>m.t+ih-(value-y0)/(y1-y0)*ih;
+  const yLabel=options.yLabel|| (value=>nf1.format(value));
+  let svg=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)} over time">`;
+  ticks.forEach(value=>{
+    svg+=`<line x1="${m.l}" x2="${W-m.r}" y1="${y(value)}" y2="${y(value)}" stroke="var(--grid)"/>`;
+    svg+=`<text x="${m.l-7}" y="${y(value)+4}" text-anchor="end">${esc(yLabel(value))}</text>`;
+  });
+  if(options.unit)svg+=`<text x="${m.l+3}" y="${m.t-5}" style="fill:var(--ink2);font-size:10px">${esc(options.unit)}</text>`;
+  svg+=`<line x1="${m.l}" x2="${W-m.r}" y1="${m.t+ih}" y2="${m.t+ih}" stroke="var(--axis)"/>`;
+  svg+=timeAxis(L.start,L.end,x,m,ih,H);
+  const clipId=boxId+'-plot-clip';
+  svg+=`<defs><clipPath id="${clipId}"><rect x="${m.l}" y="${m.t}" width="${iw}" height="${ih}"/></clipPath></defs><g clip-path="url(#${clipId})">`;
+  if(options.overlay)svg+=options.overlay({x,y,W,H,m,iw,ih});
+  const deviceDate=new Date(2026,4,1,12);
+  if(deviceDate>=L.start&&deviceDate<L.end){
+    const markerX=x(deviceDate),anchor=markerX>W-m.r-150?'end':'start',labelX=markerX+(anchor==='start'?4:-4);
+    svg+=`<line class="device-marker" data-date="2026-05-01" x1="${markerX.toFixed(1)}" x2="${markerX.toFixed(1)}" y1="${m.t}" y2="${m.t+ih}" stroke="var(--ink2)" stroke-width="1" stroke-dasharray="3 4" opacity=".8" pointer-events="none"/>`;
+    svg+=`<text class="device-marker-label" x="${labelX.toFixed(1)}" y="${m.t+10}" text-anchor="${anchor}" style="fill:var(--ink2);font-size:9px" pointer-events="none">Garmin Forerunner 265</text>`;
+  }
+  const averageTooltipMaps=new Map();
+  series.forEach(item=>{
+    const weeklyPoints=item.weeklyAverage&&state.wellnessShowWeeklyAverage?wellnessWeeklyMeans(item.points):[];
+    const monthlyPoints=item.monthlyAverage&&state.wellnessShowMonthlyAverage?wellnessMonthlyMeans(item.points):[];
+    const weekly=new Map(weeklyPoints.map(point=>[ymd(point.weekStart),point.v]));
+    const monthly=new Map(monthlyPoints.map(point=>[ymd(point.monthStart),point.v]));
+    averageTooltipMaps.set(item,{weeklyPoints,monthlyPoints,weekly,monthly});
+  });
+  series.forEach(item=>{
+    item.points.forEach(point=>{
+      const cx=x(point.d).toFixed(1),cy=y(point.v).toFixed(1),color=item.pointColor?item.pointColor(point):item.color;
+      const status=item.status?` data-status="${esc(item.status(point))}"`:'';
+      svg+=`<circle${status} cx="${cx}" cy="${cy}" r="4" fill="${color}" stroke="var(--surface)" stroke-width="1.5" pointer-events="none"/>`;
+      if(item.tip){
+        const averages=averageTooltipMaps.get(item),extra=[];
+        const addAverage=(name,value)=>{
+          if(!Number.isFinite(value))return;
+          const formatted=item.averageFormat?item.averageFormat(value):nf1.format(value);
+          const seriesName=item.averageName?` (${esc(item.averageName)})`:'';
+          extra.push(`${name}${seriesName}: ${esc(formatted)}`);
+        };
+        if(state.wellnessShowWeeklyAverage&&item.weeklyAverage)addAverage('Weekly average',averages.weekly.get(ymd(weekStart(point.d))));
+        if(state.wellnessShowMonthlyAverage&&item.monthlyAverage)addAverage('Monthly average',averages.monthly.get(ymd(new Date(point.d.getFullYear(),point.d.getMonth(),1))));
+        const content=item.tip(point)+(extra.length?'<br>'+extra.join('<br>'):'');
+        svg+=`<circle cx="${cx}" cy="${cy}" r="11" fill="transparent" data-tip="${esc(content)}"/>`;
+      }
+    });
+  });
+  series.forEach(item=>{
+    const averages=[],tooltipAverages=averageTooltipMaps.get(item);
+    if(item.weeklyAverage&&state.wellnessShowWeeklyAverage)averages.push({
+      points:tooltipAverages.weeklyPoints,className:'weekly-average',maxGap:8,dateOf:point=>point.weekStart,
+      dash:'',width:'2.1'
+    });
+    if(item.monthlyAverage&&state.wellnessShowMonthlyAverage)averages.push({
+      points:tooltipAverages.monthlyPoints,className:'monthly-average',maxGap:35,dateOf:point=>point.monthStart,
+      dash:'5 3',width:'2.3'
+    });
+    averages.forEach(average=>{
+      wellnessSegments(average.points,average.maxGap,average.dateOf).forEach(part=>{
+        if(part.length<2)return;
+        if(typeof item.averageColor==='function'){
+          for(let index=1;index<part.length;index++){
+            const previous=part[index-1],current=part[index],x1=x(previous.d),x2=x(current.d),y1=y(previous.v),y2=y(current.v);
+            const crossings=(item.averageThresholds||[]).filter(threshold=>
+              (previous.v<threshold&&threshold<current.v)||(current.v<threshold&&threshold<previous.v)
+            ).map(value=>({value,t:(value-previous.v)/(current.v-previous.v)})).sort((a,b)=>a.t-b.t);
+            const stops=[{value:previous.v,t:0},...crossings,{value:current.v,t:1}];
+            for(let stop=1;stop<stops.length;stop++){
+              const from=stops[stop-1],to=stops[stop],stroke=item.averageColor((from.value+to.value)/2);
+              svg+=`<line class="${average.className}" x1="${(x1+(x2-x1)*from.t).toFixed(1)}" y1="${(y1+(y2-y1)*from.t).toFixed(1)}" x2="${(x1+(x2-x1)*to.t).toFixed(1)}" y2="${(y1+(y2-y1)*to.t).toFixed(1)}" fill="none" stroke="${stroke}" stroke-width="${average.width}" stroke-linecap="round"${average.dash?` stroke-dasharray="${average.dash}"`:''} opacity=".85" pointer-events="none"/>`;
+            }
+          }
+        }else{
+          const coords=part.map(point=>x(point.d).toFixed(1)+','+y(point.v).toFixed(1)).join(' ');
+          svg+=`<polyline class="${average.className}" points="${coords}" fill="none" stroke="${item.averageColor||item.color}" stroke-width="${average.width}" stroke-linejoin="round" stroke-linecap="round"${average.dash?` stroke-dasharray="${average.dash}"`:''} opacity=".85" pointer-events="none"/>`;
+        }
+      });
+    });
+  });
+  svg+='</g>';
+  box.innerHTML=svg+'</svg>';
+  return {x,y};
+}
+function wellnessColor(value,greenAbove,orangeAbove){
+  return value>greenAbove?'var(--walk)':value>=orangeAbove?'var(--soccer)':'var(--other)';
+}
+function wellnessPoints(records,key,transform=value=>value){
+  return records.flatMap(record=>{
+    const value=record.values[key];
+    return Number.isFinite(value)?[{d:record.d,v:transform(value),record}]:[];
+  });
+}
+function wellnessValueTip(label,value,unit){
+  return `<b>${fmtDate(value.d)}</b><br>${esc(label)}: ${esc(nf1.format(value.v))}${unit?' '+esc(unit):''}`;
+}
+function drawHrvSwcChart(L){
+  const dates=new Map(WELLNESS.map(record=>[record.date,record.d]));
+  const computed=computeHrvSwcBands(WELLNESS.map(record=>({date:record.date,hrv:record.values.hrv??null}))).map(point=>{
+    if(point.status==='calibrating'||!Number.isFinite(point.hrv7dAvg))return {...point,baseline:null,displayUpperBound:null,displayStatus:point.status};
+    const baseline=Math.exp(point.baselineMean),displayUpperBound=baseline+3*(baseline-point.lowerBound);
+    const displayStatus=point.hrv7dAvg<point.criticalLow?'low':
+      point.hrv7dAvg>=point.lowerBound&&point.hrv7dAvg<=displayUpperBound?'balanced':'unbalanced';
+    return {...point,baseline,displayUpperBound,displayStatus};
+  });
+  const selected=computed.filter(point=>point.date>=ymd(L.start)&&point.date<ymd(L.end));
+  const points=selected.filter(point=>Number.isFinite(point.hrv7dAvg)).map(point=>({
+    d:dates.get(point.date),v:point.hrv7dAvg,swc:point
+  }));
+  const calibrating=selected.some(point=>point.status==='calibrating');
+  const extraValues=[];
+  selected.forEach(point=>{
+    if(Number.isFinite(point.lowerBound))extraValues.push(point.lowerBound,point.displayUpperBound,point.criticalLow,point.baseline);
+  });
+  const colors={balanced:'var(--walk)',unbalanced:'var(--soccer)',low:'var(--other)',calibrating:'var(--muted)'};
+  const series=[{
+    points,color:'var(--muted)',pointColor:point=>colors[point.swc.displayStatus],status:point=>point.swc.displayStatus,
+    tip:point=>{
+      const swc=point.swc,status=swc.displayStatus.charAt(0).toUpperCase()+swc.displayStatus.slice(1);
+      const range=Number.isFinite(swc.lowerBound)?`${nf1.format(swc.lowerBound)}–${nf1.format(swc.displayUpperBound)} ms`:'Not calibrated';
+      return `<b>${fmtDate(point.d)}</b><br>7-day average: ${nf1.format(point.v)} ms<br>SWC range: ${range}<br>Status: ${esc(status)}`;
+    }
+  }];
+  wellnessChart('hrvSwcChart','HRV (SWC)',L,series,{
+    unit:'ms',nonNegative:true,extraValues,
+    emptyMessage:calibrating?'Calibrating (21+ days needed). More HRV readings are needed for the chart.':'No HRV readings available in this period.',
+    overlay:({x,y,W,m})=>{
+      let svg='';
+      const bandPoints=selected.filter(point=>Number.isFinite(point.lowerBound)&&Number.isFinite(point.displayUpperBound))
+        .map(point=>({d:dates.get(point.date),lower:point.lowerBound,upper:point.displayUpperBound}));
+      wellnessSegments(bandPoints).forEach(part=>{
+        if(part.length<2)return;
+        const upper=part.map(point=>`${x(point.d).toFixed(1)},${y(point.upper).toFixed(1)}`).join(' L');
+        const lower=part.slice().reverse().map(point=>`${x(point.d).toFixed(1)},${y(point.lower).toFixed(1)}`).join(' L');
+        svg+=`<path class="swc-band" d="M${upper} L${lower} Z" fill="rgba(72,105,140,.17)" stroke="none" pointer-events="none"/>`;
+      });
+      const drawReference=(key,color,dash,convert=value=>value)=>{
+        const reference=selected.filter(point=>Number.isFinite(point[key])).map(point=>({
+          d:dates.get(point.date),v:convert(point[key])
+        }));
+        wellnessSegments(reference).forEach(part=>{
+          if(part.length<2)return;
+          const coords=part.map(point=>`${x(point.d).toFixed(1)},${y(point.v).toFixed(1)}`).join(' ');
+          svg+=`<polyline class="${key==='baselineMean'?'baseline-line':'critical-line'}" points="${coords}" fill="none" stroke="${color}" stroke-width="1.4" stroke-dasharray="${dash}" pointer-events="none"/>`;
+        });
+      };
+      drawReference('baselineMean','var(--ink2)','6 4',Math.exp);
+      drawReference('criticalLow','var(--other)','2 3');
+      for(let index=1;index<points.length;index++){
+        const previous=points[index-1],current=points[index];
+        if((current.d-previous.d)/864e5>1.5)continue;
+        svg+=`<line class="hrv-average-segment" data-start-date="${ymd(previous.d)}" data-end-date="${ymd(current.d)}" x1="${x(previous.d).toFixed(1)}" y1="${y(previous.v).toFixed(1)}" x2="${x(current.d).toFixed(1)}" y2="${y(current.v).toFixed(1)}" stroke="${colors[current.swc.displayStatus]}" stroke-width="2.4" stroke-linecap="round" pointer-events="none"/>`;
+      }
+      if(calibrating)svg+=`<text class="calibrating-label" x="${W-m.r}" y="${m.t+10}" text-anchor="end" style="fill:var(--muted);font-size:10px">Calibrating (21+ days needed)</text>`;
+      return svg;
+    }
+  });
+}
+function drawWellnessCharts(){
+  const status=$('wellnessStatus'),boxes=['sleepDurationChart','sleepQualityChart','wellnessHrChart','hrvSwcChart','stepsChart','floorsChart'];
+  if(wellnessLoading){status.textContent='Loading wellness data from Intervals.icu...';boxes.forEach(id=>$(id).innerHTML='');return}
+  if(wellnessError){status.textContent='Could not load wellness data: '+wellnessError;boxes.forEach(id=>$(id).innerHTML='');return}
+  if(!wellnessLoaded){status.textContent='Load Intervals.icu activities to view wellness data.';boxes.forEach(id=>$(id).innerHTML='');return}
+  if(!WELLNESS.length){status.textContent='No wellness records are available in Intervals.icu.';boxes.forEach(id=>$(id).innerHTML='<div class="empty">No wellness records available.</div>');return}
+  status.textContent='';
+  const L=wellnessRange(WELLNESS,state.period);
+  const records=WELLNESS.filter(record=>record.d>=L.start&&record.d<L.end);
+  const sleep=wellnessPoints(records,'sleepSecs',seconds=>seconds/3600);
+  wellnessChart('sleepDurationChart','Sleep Duration',L,[{
+    points:sleep,color:'var(--ink)',weeklyAverage:true,monthlyAverage:true,
+    averageFormat:value=>nf1.format(value)+' h',
+    pointColor:point=>wellnessColor(point.v,8,7),
+    tip:point=>`<b>${fmtDate(point.d)}</b><br>Sleep Duration: ${esc(formatWellnessValue(point.v*3600,'sleepSecs'))}`
+  }],{unit:'hours',nonNegative:true,yLabel:value=>nf1.format(value)+' h'});
+  const quality=wellnessPoints(records,'sleepQuality').filter(point=>point.v>=1&&point.v<=4);
+  wellnessChart('sleepQualityChart','Sleep Quality',L,[{
+    points:quality,color:'var(--walk)',weeklyAverage:true,monthlyAverage:true,
+    averageThresholds:[2.5,3.5],
+    averageColor:value=>value<=2.5?'var(--walk)':value<3.5?'var(--soccer)':'var(--other)',
+    averageFormat:value=>'Q'+nf1.format(value),
+    pointColor:point=>point.v<=2?'var(--walk)':point.v<=3?'var(--soccer)':'var(--other)',
+    tip:point=>`<b>${fmtDate(point.d)}</b><br>Sleep Quality: Q${nf1.format(point.v)}`
+  }],{unit:'quality',fixedY:{min:0.5,max:4.5,ticks:[1,2,3,4]},yLabel:value=>'Q'+value});
+  const activityMax=new Map();
+  rows.forEach(row=>{
+    if(!Number.isFinite(row.hrmax)||row.hrmax<=0)return;
+    const key=ymd(row.d);activityMax.set(key,Math.max(activityMax.get(key)||0,row.hrmax));
+  });
+  const resting=wellnessPoints(records,'restingHR');
+  const maxHr=records.flatMap(record=>{
+    const value=Number.isFinite(record.values.maxHR)&&record.values.maxHR>0?record.values.maxHR:activityMax.get(record.date);
+    return Number.isFinite(value)&&value>0?[{d:record.d,v:value,record}]:[];
+  });
+  const heartSeries=[
+    {name:'Resting HR',points:resting,color:'var(--run)',weeklyAverage:true,monthlyAverage:true,averageName:'Resting HR',averageFormat:value=>nf1.format(value)+' bpm',tip:point=>wellnessValueTip('Resting HR',point,'bpm')},
+    {name:'Max HR',points:maxHr,color:'var(--other)',weeklyAverage:true,monthlyAverage:true,averageName:'Max HR',averageFormat:value=>nf1.format(value)+' bpm',tip:point=>wellnessValueTip('Max HR',point,'bpm')}
+  ].filter((series,index)=>index===0?state.wellnessShowRestingHr:state.wellnessShowMaxHr);
+  wellnessChart('wellnessHrChart','Heart Rate',L,heartSeries,{
+    unit:'bpm',nonNegative:true,emptyMessage:'Select at least one heart rate series to display the chart.'
+  });
+  const steps=wellnessPoints(records,'steps');
+  wellnessChart('stepsChart','Steps',L,[{
+    points:steps,color:'var(--ink)',weeklyAverage:true,monthlyAverage:true,
+    averageFormat:value=>nf.format(value),
+    pointColor:point=>wellnessColor(point.v,10000,7000),
+    tip:point=>`<b>${fmtDate(point.d)}</b><br>Steps: ${nf.format(point.v)}`
+  }],{unit:'steps',nonNegative:true,yLabel:value=>nf.format(value)});
+  const floors=wellnessPoints(records,'floorsClimbed');
+  wellnessChart('floorsChart','Floors Climbed',L,[{
+    points:floors,color:'var(--ink)',weeklyAverage:true,monthlyAverage:true,
+    averageFormat:value=>nf1.format(value),
+    pointColor:point=>wellnessColor(point.v,10,7),
+    tip:point=>`<b>${fmtDate(point.d)}</b><br>Floors Climbed: ${nf1.format(point.v)}`
+  }],{unit:'floors',nonNegative:true});
+  drawHrvSwcChart(L);
+}
+
 // Werk alle grafieken bij en pas de tempo- en snelheidsfilters toe.
 function drawCharts(){
   if(!rows.length)return;

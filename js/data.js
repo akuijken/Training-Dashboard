@@ -63,6 +63,93 @@ const nf=new Intl.NumberFormat('en-US',{maximumFractionDigits:0});
 const nf1=new Intl.NumberFormat('en-US',{maximumFractionDigits:1});
 const nf2=new Intl.NumberFormat('en-US',{maximumFractionDigits:2});
 
+const WELLNESS_FIELDS={
+  steps:{label:'Steps',unit:'steps'},
+  restingHR:{label:'Resting heart rate',unit:'bpm'},
+  maxHR:{label:'Maximum heart rate',unit:'bpm'},
+  hrv:{label:'HRV',unit:'ms'},
+  hrvSDNN:{label:'HRV (SDNN)',unit:'ms'},
+  sleepSecs:{label:'Sleep duration',unit:'duration'},
+  sleepScore:{label:'Sleep score',unit:'score'},
+  sleepQuality:{label:'Sleep quality',unit:'score'},
+  avgSleepingHR:{label:'Average sleeping heart rate',unit:'bpm'},
+  weight:{label:'Weight',unit:'kg'},
+  spO2:{label:'Blood oxygen',unit:'%'},
+  systolic:{label:'Systolic blood pressure',unit:'mmHg'},
+  diastolic:{label:'Diastolic blood pressure',unit:'mmHg'},
+  respiration:{label:'Respiration',unit:'breaths/min'},
+  readiness:{label:'Readiness',unit:'score'},
+  fatigue:{label:'Fatigue',unit:'score'},
+  soreness:{label:'Soreness',unit:'score'},
+  stress:{label:'Stress',unit:'score'},
+  mood:{label:'Mood',unit:'score'},
+  motivation:{label:'Motivation',unit:'score'},
+  injury:{label:'Injury',unit:'score'},
+  hydration:{label:'Hydration',unit:''},
+  kcalConsumed:{label:'Calories consumed',unit:'kcal'},
+  ctl:{label:'Fitness (CTL)',unit:'load'},
+  atl:{label:'Fatigue (ATL)',unit:'load'},
+  ctlLoad:{label:'CTL load',unit:'load'},
+  atlLoad:{label:'ATL load',unit:'load'},
+  rampRate:{label:'Training ramp rate',unit:'load/week'},
+  floorsClimbed:{label:'Floors climbed',unit:'floors'},
+  vo2max:{label:'VO2 max',unit:'ml/kg/min'},
+  baevskySI:{label:'Baevsky stress index',unit:''},
+  bloodGlucose:{label:'Blood glucose',unit:''},
+  lactate:{label:'Blood lactate',unit:''},
+  bodyFat:{label:'Body fat',unit:'%'},
+  abdomen:{label:'Abdominal measurement',unit:''},
+  hydrationVolume:{label:'Hydration volume',unit:''},
+  carbohydrates:{label:'Carbohydrates',unit:''},
+  protein:{label:'Protein',unit:''},
+  fatTotal:{label:'Fat',unit:''}
+};
+const WELLNESS_METADATA=new Set(['id','date','updated','locked','comments','sportInfo','tempWeight','tempRestingHR']);
+function wellnessToRows(records){
+  if(!Array.isArray(records))throw new Error('Intervals.icu returned unexpected wellness data.');
+  return records.flatMap(record=>{
+    if(!record||typeof record!=='object')return [];
+    const date=String(record.id||record.date||'').slice(0,10);
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(new Date(date+'T12:00:00').getTime()))return [];
+    const values={};
+    Object.entries(record).forEach(([key,value])=>{
+      if(WELLNESS_METADATA.has(key)||typeof value!=='number'||!Number.isFinite(value))return;
+      values[key]=value;
+    });
+    return [{date,d:new Date(date+'T12:00:00'),values}];
+  }).sort((a,b)=>a.d-b.d);
+}
+function wellnessMetrics(records,start,end){
+  const keys=new Set();
+  records.forEach(record=>{
+    if(record.d<start||record.d>=end)return;
+    Object.keys(record.values).forEach(key=>keys.add(key));
+  });
+  return [...keys].map(key=>({
+    key,
+    label:WELLNESS_FIELDS[key]&&WELLNESS_FIELDS[key].label||key.replace(/([a-z])([A-Z])/g,'$1 $2').replace(/^./,c=>c.toUpperCase()),
+    unit:WELLNESS_FIELDS[key]&&WELLNESS_FIELDS[key].unit||''
+  })).sort((a,b)=>{
+    const knownA=Object.prototype.hasOwnProperty.call(WELLNESS_FIELDS,a.key),knownB=Object.prototype.hasOwnProperty.call(WELLNESS_FIELDS,b.key);
+    return knownA!==knownB?(knownA?-1:1):knownA?Object.keys(WELLNESS_FIELDS).indexOf(a.key)-Object.keys(WELLNESS_FIELDS).indexOf(b.key):a.label.localeCompare(b.label);
+  });
+}
+function wellnessRange(records,period){
+  if(!records.length)return null;
+  const first=new Date(records[0].d),last=new Date(records[records.length-1].d);
+  if(period==='all')return {start:first,end:new Date(last.getFullYear(),last.getMonth(),last.getDate()+1)};
+  const days=(+period||104)*7;
+  return {start:new Date(last.getFullYear(),last.getMonth(),last.getDate()-days+1),end:new Date(last.getFullYear(),last.getMonth(),last.getDate()+1)};
+}
+function formatWellnessValue(value,key){
+  if(key==='sleepSecs'){
+    const minutes=Math.round(value/60),hours=Math.floor(minutes/60);
+    return hours+' h '+pad(minutes%60)+' m';
+  }
+  const precision=key==='weight'||key==='hrv'||key==='hrvSDNN'||key==='spO2'||key==='respiration'||key==='rampRate'?1:0;
+  return new Intl.NumberFormat('en-US',{maximumFractionDigits:precision}).format(value);
+}
+
 // Vul getallen aan tot twee cijfers, bijvoorbeeld voor maand en dag.
 const pad=n=>String(n).padStart(2,'0');
 // Maak een datum geschikt voor een sleutel of CSV-waarde.
@@ -142,7 +229,7 @@ function csvToRows(text){
 }
 
 // Houd elke importbron apart; de activiteiten zelf blijven alleen in geheugen.
-let GSRC=null,ISRC=null,HSRC=null,GARMIN=[],INTERVALS=[],HEVY=[],HEVY_SETS=[];
+let GSRC=null,ISRC=null,HSRC=null,GARMIN=[],INTERVALS=[],WELLNESS=[],HEVY=[],HEVY_SETS=[];
 
 /* Hevy: groepeer de regels per set eerst tot één training. */
 // Maandafkortingen die in Hevy-datums kunnen voorkomen.

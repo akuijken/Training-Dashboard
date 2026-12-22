@@ -41,6 +41,36 @@ header{display:flex;flex-direction:column;gap:12px 24px;align-items:flex-start}
 h1{margin:0;font-size:28px;line-height:1.1;font-weight:700;letter-spacing:-.02em;text-wrap:balance}
 .sub{margin:4px 0 0;color:var(--ink2);font-size:13px}
 .filters{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
+.page-tabs{display:flex;gap:4px;border-bottom:1px solid var(--border)}
+.page-tab{font:inherit;font-size:13px;font-weight:500;color:var(--ink2);background:transparent;border:0;border-bottom:2px solid transparent;padding:8px 12px;cursor:pointer}
+.page-tab:hover{color:var(--ink)}
+.page-tab[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--ink)}
+.page-tab:focus-visible{outline:2px solid var(--run);outline-offset:2px}
+main[role="tabpanel"]{display:flex;flex-direction:column;gap:16px}
+.wellness-filters{justify-content:space-between}
+.wellness-status{min-height:1.4em}
+.wellness-section{display:flex;flex-direction:column;gap:16px}
+.wellness-chart-stack{display:flex;flex-direction:column;gap:20px}
+.wellness-chart-item+.wellness-chart-item{border-top:1px solid var(--grid);padding-top:18px}
+.wellness-chart-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;margin-bottom:8px}
+.wellness-chart-head h3{margin:0;font-size:14px;font-weight:600}
+.wellness-chart-controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}
+.wellness-y-scale{display:inline-flex;align-items:center;gap:6px;color:var(--ink2);font-size:11px;white-space:nowrap}
+.wellness-y-scale input{width:88px;margin:0;accent-color:var(--run)}
+.wellness-y-scale output{min-width:34px;color:var(--ink);font-variant-numeric:tabular-nums;text-align:right}
+.wellness-series-controls{display:flex;flex-wrap:wrap;gap:8px 14px}
+.wellness-series-controls label{display:inline-flex;align-items:center;gap:5px;color:var(--ink2);font-size:12px;cursor:pointer}
+.wellness-series-controls input{margin:0;accent-color:var(--run)}
+.wellness-green{background:var(--walk)!important}
+.wellness-orange{background:var(--soccer)!important}
+.wellness-red{background:var(--other)!important}
+.wellness-blue{background:var(--run)!important}
+.legend i.wellness-weekly-swatch{background:var(--ink)!important}
+.legend i.wellness-monthly-swatch{background:repeating-linear-gradient(to right,var(--ink) 0 5px,transparent 5px 8px)!important}
+.legend i.wellness-weekly-swatch,.legend i.wellness-monthly-swatch{height:3px}
+.legend i.wellness-baseline-swatch{background:repeating-linear-gradient(to right,var(--ink2) 0 4px,transparent 4px 7px)!important}
+.legend i.wellness-critical-swatch{background:repeating-linear-gradient(to right,var(--other) 0 2px,transparent 2px 5px)!important}
+.legend i.wellness-swc-band{background:rgba(72,105,140,.17);border:1px solid rgba(72,105,140,.35)}
 .volume-content{display:flex;flex-direction:column;gap:16px}
 .volume-content .ch{margin-bottom:0}
 .header-controls{display:flex;flex-direction:column;align-items:flex-start;gap:8px}
@@ -114,7 +144,7 @@ td.t{white-space:normal;min-width:140px}
 .tip b{font-weight:600}
 .foot{color:var(--ink2);font-size:12px;margin:0}
 /* Toon dashboardinhoud pas na het uploaden van gegevens. */
-body:not(.has-data) #kpis,body:not(.has-data) .card,body:not(.has-data) .pair,body:not(.has-data) .foot{display:none!important}
+body:not(.has-data) #trainingPage #kpis,body:not(.has-data) #trainingPage .card,body:not(.has-data) #trainingPage .pair,body:not(.has-data) #trainingPage .foot{display:none!important}
 body:not(.has-data) #periodSeg{display:none}
 /* Uploadknoppen, meldingen en de sleepindicatie. */
 .upload{font:inherit;font-size:13px;font-weight:600;color:var(--surface);background:var(--ink);border:0;border-radius:8px;padding:8px 14px;cursor:pointer}
@@ -130,5 +160,7 @@ body.drag .wrap{outline:2px dashed var(--ink2);outline-offset:8px}
   .kpis,.recs{grid-template-columns:repeat(2,minmax(0,1fr))}
   .kpi .val{font-size:26px}
   h1{font-size:24px}
+  .wellness-filters{align-items:flex-start}
+  .wellness-chart-head{align-items:flex-start;flex-direction:column}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
