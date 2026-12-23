@@ -180,7 +180,7 @@ function drawWeekly(){
   const ws0=data[0].w,u0=Date.UTC(ws0.getFullYear(),ws0.getMonth(),ws0.getDate()),cuts=[0];
   for(let Y=ws0.getFullYear()+1;Y<=data[n-1].w.getFullYear()+1;Y++){const k=(Date.UTC(Y,0,1)-u0)/864e5/unit;if(k>0&&k<n)cuts.push(k)}
   cuts.push(n);
-  cuts.slice(1,-1).forEach(k=>{const xx=m.l+k*bw;s+=`<line x1="${xx}" x2="${xx}" y1="${m.t}" y2="${m.t+ih+8}" stroke="var(--muted)" stroke-width="1" stroke-dasharray="2 4" opacity=".4"/>`});
+  cuts.slice(1,-1).forEach(k=>{const xx=m.l+k*bw;s+=`<line class="year-boundary" x1="${xx}" x2="${xx}" y1="${m.t}" y2="${m.t+ih+8}" stroke="var(--ink2)" stroke-width="1.5" stroke-dasharray="2 3" opacity=".75"/>`});
   for(let j=0;j<cuts.length-1;j++){
     const xa=m.l+cuts[j]*bw,xb=m.l+cuts[j+1]*bw;
     if(xb-xa<34)continue;
@@ -253,21 +253,7 @@ const rideO={agg:l=>{const h=l.reduce((t,p)=>t+p.sec,0)/3600;return h>0?l.reduce
   tip:p=>`<b>${fmtDate(p.d)}</b><br>${esc(p.title)}<br>${nf1.format(p.km)} km · ${nf1.format(p.v)} km/h`+(p.asc?` · ${nf.format(p.asc)} m ascent`:'')+(p.hr?`<br>Average heart rate ${p.hr}`:'')};
 const strengthO={agg:l=>l.length?mean(l.map(p=>p.v)):null,fmt:v=>nf1.format(v),invert:false,step:r=>niceStep(r/4),color:'var(--strength)',axisUnit:'kg',ariaLabel:'Maximum lifted weight per day with rolling average',minPts:1,
   tip:p=>`<b>${fmtDate(p.d)}</b><br>${esc(p.exercise)}<br>Maximum weight ${nf1.format(p.v)} kg`};
-// Standaardgrenzen die de gebruiker via de invoervelden kan aanpassen.
-let runThresholdSeconds=390,rideThresholdKmh=28,strengthMinKg=0;
-// Controleer de invoer voor de looptempo-drempel.
-function updateRunThreshold(){
-  const input=$('runPaceThreshold'),match=input.value.trim().match(/^(\d{1,2}):([0-5]\d)$/);
-  const error=$('runThresholdError');
-  if(!match){runThresholdSeconds=null;input.setAttribute('aria-invalid','true');error.hidden=false;drawCharts();return}
-  runThresholdSeconds=Number(match[1])*60+Number(match[2]);input.removeAttribute('aria-invalid');error.hidden=true;drawCharts();
-}
-// Controleer de invoer voor de fietssnelheidsdrempel.
-function updateRideThreshold(){
-  const input=$('rideSpeedThreshold'),error=$('rideThresholdError');
-  if(!input.validity.valid||!Number.isFinite(input.valueAsNumber)){rideThresholdKmh=null;input.setAttribute('aria-invalid','true');error.hidden=false;drawCharts();return}
-  rideThresholdKmh=input.valueAsNumber;input.removeAttribute('aria-invalid');error.hidden=true;drawCharts();
-}
+let strengthMinKg=0;
 // Controleer de minimale gewichtsinvoer voor de krachtgrafiek.
 function updateStrengthThreshold(){
   const input=$('strengthMinKg'),error=$('strengthMinError');
@@ -282,7 +268,7 @@ function timeAxis(start,end,xAt,m,ih,H){
   const cuts=[start];
   for(let Y=start.getFullYear()+1;Y<=end.getFullYear();Y++){const j=new Date(Y,0,1);if(j>start&&j<end)cuts.push(j)}
   cuts.push(end);
-  cuts.slice(1,-1).forEach(j=>{const xx=xAt(j);s+=`<line x1="${xx}" x2="${xx}" y1="${m.t}" y2="${m.t+ih+8}" stroke="var(--muted)" stroke-width="1" stroke-dasharray="2 4" opacity=".4"/>`});
+  cuts.slice(1,-1).forEach(j=>{const xx=xAt(j);s+=`<line class="year-boundary" x1="${xx}" x2="${xx}" y1="${m.t}" y2="${m.t+ih+8}" stroke="var(--ink2)" stroke-width="1.5" stroke-dasharray="2 3" opacity=".75"/>`});
   for(let j=0;j<cuts.length-1;j++){
     const xa=xAt(cuts[j]),xb=xAt(cuts[j+1]);
     if(xb-xa<34)continue;
@@ -316,19 +302,28 @@ function trend(boxId,all,o){
   if(cur.length)segs.push(cur);
   const W=Math.max(280,box.clientWidth),H=250,m={l:40,r:8,t:10,b:42};
   const iw=W-m.l-m.r,ih=H-m.t-m.b;
-  const vs=pts.map(p=>p.v).concat(segs.flat().map(q=>q[1])),lo=Math.min(...vs),hi=Math.max(...vs),step=o.step(hi-lo);
+  const vs=pts.map(p=>p.v).concat(segs.flat().map(q=>q[1])),lo=Math.min(...vs),hi=Math.max(...vs);
+  let step=o.step(hi-lo);
   const pad=(hi-lo)*0.05||step;
-  const y0=Math.floor((lo-pad)/step)*step,y1=Math.ceil((hi+pad)/step)*step;
+  let y0=Math.floor((lo-pad)/step)*step,y1=Math.ceil((hi+pad)/step)*step;
+  const requestedScale=state.trendYAxisScale&&Number(state.trendYAxisScale[boxId]);
+  const scale=Number.isFinite(requestedScale)&&requestedScale>0?Math.min(100,Math.max(20,requestedScale))/100:1;
+  if(scale<1){
+    const center=median(pts.map(point=>point.v)),halfRange=(y1-y0)*scale/2;
+    y0=center-halfRange;y1=center+halfRange;step=o.step(y1-y0);
+  }
   const x=d=>m.l+(d-L.start)/(L.end-L.start)*iw;
   const y=v=>o.invert?m.t+(v-y0)/(y1-y0)*ih:m.t+ih-(v-y0)/(y1-y0)*ih;
   let s=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${o.ariaLabel||`Trend per workout with rolling ${wl} average`}">`;
-  for(let v=y0;v<=y1+1e-9;v+=step){
+  for(let v=Math.ceil(y0/step)*step;v<=y1+1e-9;v+=step){
     s+=`<line x1="${m.l}" x2="${W-m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)"/>`;
     s+=`<text x="${m.l-6}" y="${y(v)+4}" text-anchor="end">${o.fmt(v)}</text>`;
   }
   if(o.axisUnit)s+=`<text x="${m.l+4}" y="${m.t+10}" style="fill:var(--ink2);font-size:10px">${o.axisUnit}</text>`;
   s+=`<line x1="${m.l}" x2="${W-m.r}" y1="${m.t+ih}" y2="${m.t+ih}" stroke="var(--axis)"/>`;
   s+=timeAxis(L.start,L.end,x,m,ih,H);
+  const clipId=boxId+'-plot-clip';
+  s+=`<defs><clipPath id="${clipId}"><rect x="${m.l}" y="${m.t}" width="${iw}" height="${ih}"/></clipPath></defs><g clip-path="url(#${clipId})">`;
   const col=o.color||(o===runO?'var(--run)':'var(--ride)');
   pts.forEach(p=>{s+=`<circle cx="${x(p.d).toFixed(1)}" cy="${y(p.v).toFixed(1)}" r="4" fill="${col}" stroke="var(--surface)" stroke-width="2" pointer-events="none"/>`});
   /* Teken de trendlijn boven op de trainingspunten. */
@@ -339,7 +334,7 @@ function trend(boxId,all,o){
     s+=`<polyline points="${p}" fill="none" stroke="var(--ink)" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" pointer-events="none"/>`;
   });
   pts.forEach(p=>{s+=`<circle cx="${x(p.d).toFixed(1)}" cy="${y(p.v).toFixed(1)}" r="11" fill="transparent" data-tip="${esc(o.tip(p))}"/>`});
-  box.innerHTML=s+'</svg>';
+  box.innerHTML=s+'</g></svg>';
 }
 
 // Teken hartslag tegenover tempo of snelheid voor de gekozen periode.
@@ -449,7 +444,7 @@ function drawHeat(){
     if(days<=0||days>=n*7)continue;
     const w=Math.floor(days/7),r=days%7,xl=l+w*(cs+gp)-gp/2,xr=l+w*(cs+gp)+cs+gp/2,yr=t+r*(cs+gp)-gp/2;
     marks.push({Y,xl});
-    s+=`<path d="${r===0?`M${xl},${t-8}V${bottom}`:`M${xr},${t-8}V${yr}H${xl}V${bottom}`}" fill="none" stroke="var(--muted)" stroke-width="1" stroke-dasharray="2 4" opacity=".6"/>`;
+    s+=`<path class="year-boundary" d="${r===0?`M${xl},${t-8}V${bottom}`:`M${xr},${t-8}V${yr}H${xl}V${bottom}`}" fill="none" stroke="var(--ink2)" stroke-width="1.5" stroke-dasharray="2 3" opacity=".8"/>`;
   }
   const yl=(x,y,anchor)=>`<text x="${x}" y="12" text-anchor="start" style="fill:var(--ink2);font-weight:600;font-size:12px">${y}</text>`;
   if(!marks.length||marks[0].xl-l>=44)s+=yl(l,first.getFullYear());
@@ -527,9 +522,61 @@ function wellnessMonthlyMeans(points){
     v:mean(bucket.values)
   }));
 }
+function wellnessEventMarkers({x,L,m,W,ih}){
+  let svg='';
+  const events=state.wellnessEvents||[];
+  events.forEach((event,index)=>{
+    if(!event.endDate||event.endDate===event.startDate)return;
+    const hue=Number.isFinite(event.hue)?event.hue:(index*137.508)%360;
+    const startX=x(new Date(event.startDate+'T12:00:00'));
+    const endX=x(new Date(event.endDate+'T12:00:00'));
+    svg+=`<rect class="wellness-event-range" data-event-id="${esc(event.id)}" x="${startX.toFixed(1)}" y="${m.t}" width="${Math.max(1,endX-startX).toFixed(1)}" height="${ih}" fill="hsla(${hue}, 75%, 50%, .10)" pointer-events="none"/>`;
+  });
+  events.forEach((event,index)=>{
+    const isRange=event.endDate&&event.endDate!==event.startDate;
+    const markers=[{date:event.startDate,part:isRange?'start':''}];
+    if(isRange)markers.push({date:event.endDate,part:'end'});
+    markers.forEach(marker=>{
+      if(marker.date<ymd(L.start)||marker.date>=ymd(L.end))return;
+      const date=new Date(marker.date+'T12:00:00'),markerX=x(date);
+      const anchor=markerX>W-m.r-150?'end':'start',labelX=markerX+(anchor==='start'?4:-4);
+      const suffix=marker.part?' ('+marker.part+')':'',label=event.label+suffix;
+      const hue=Number.isFinite(event.hue)?event.hue:(index*137.508)%360,color=`hsl(${hue}, 72%, 42%)`;
+      svg+=`<line class="wellness-event-marker" data-event-id="${esc(event.id)}" data-event-date="${marker.date}" data-event-part="${marker.part}" data-event-hue="${hue}" x1="${markerX.toFixed(1)}" x2="${markerX.toFixed(1)}" y1="${m.t}" y2="${m.t+ih}" stroke="${color}" stroke-width="1.4" stroke-dasharray="4 3" opacity=".9" pointer-events="none"><title>${esc(label)}</title></line>`;
+      svg+=`<text class="wellness-event-label" x="${labelX.toFixed(1)}" y="${m.t+10}" data-base-y="${m.t+10}" text-anchor="${anchor}" style="fill:${color};font-size:9px" pointer-events="none">${esc(label)}</text>`;
+    });
+  });
+  return svg;
+}
+function positionWellnessEventLabels(box){
+  if(typeof box.querySelectorAll!=='function')return;
+  const placed=[];
+  Array.from(box.querySelectorAll('.wellness-event-label')).forEach(label=>{
+    const x=Number(label.getAttribute('x')),anchor=label.getAttribute('text-anchor');
+    const measured=typeof label.getComputedTextLength==='function'?label.getComputedTextLength():0;
+    const width=measured>0?measured:String(label.textContent||'').length*5.5;
+    const left=anchor==='end'?x-width:anchor==='middle'?x-width/2:x,right=left+width;
+    let row=0;
+    while(placed.some(item=>item.row===row&&left<item.right+4&&right>item.left-4))row++;
+    label.setAttribute('y',String(Number(label.getAttribute('data-base-y')||label.getAttribute('y'))+row*11));
+    placed.push({left,right,row});
+  });
+}
 function wellnessChart(boxId,label,L,series,options={}){
   const box=$(boxId),points=series.flatMap(item=>item.points),axisValues=points.map(point=>point.v).concat(options.extraValues||[]);
-  if(!axisValues.length){box.innerHTML=`<div class="empty">${esc(options.emptyMessage||'No readings available in this period.')}</div>`;return null}
+  if(!axisValues.length){
+    const W=Math.max(280,box.clientWidth),H=250,m={l:56,r:12,t:16,b:42},iw=W-m.l-m.r,ih=H-m.t-m.b;
+    const x=date=>m.l+(date-L.start)/(L.end-L.start)*iw;
+    const markers=wellnessEventMarkers({x,L,m,W,ih});
+    if(!markers){box.innerHTML=`<div class="empty">${esc(options.emptyMessage||'No readings available in this period.')}</div>`;return null}
+    const clipId=boxId+'-plot-clip';
+    let svg=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)} over time">`;
+    svg+=`<line x1="${m.l}" x2="${W-m.r}" y1="${m.t+ih}" y2="${m.t+ih}" stroke="var(--axis)"/>`;
+    svg+=timeAxis(L.start,L.end,x,m,ih,H);
+    svg+=`<defs><clipPath id="${clipId}"><rect x="${m.l}" y="${m.t}" width="${iw}" height="${ih}"/></clipPath></defs><g clip-path="url(#${clipId})">${markers}</g>`;
+    svg+=`<text x="${W/2}" y="${m.t+ih/2}" text-anchor="middle">${esc(options.emptyMessage||'No readings available in this period.')}</text></svg>`;
+    box.innerHTML=svg;positionWellnessEventLabels(box);return {x};
+  }
   const W=Math.max(280,box.clientWidth),H=250,m={l:56,r:12,t:16,b:42},iw=W-m.l-m.r,ih=H-m.t-m.b;
   let y0,y1,ticks;
   if(options.fixedY){
@@ -562,12 +609,7 @@ function wellnessChart(boxId,label,L,series,options={}){
   const clipId=boxId+'-plot-clip';
   svg+=`<defs><clipPath id="${clipId}"><rect x="${m.l}" y="${m.t}" width="${iw}" height="${ih}"/></clipPath></defs><g clip-path="url(#${clipId})">`;
   if(options.overlay)svg+=options.overlay({x,y,W,H,m,iw,ih});
-  const deviceDate=new Date(2026,4,1,12);
-  if(deviceDate>=L.start&&deviceDate<L.end){
-    const markerX=x(deviceDate),anchor=markerX>W-m.r-150?'end':'start',labelX=markerX+(anchor==='start'?4:-4);
-    svg+=`<line class="device-marker" data-date="2026-05-01" x1="${markerX.toFixed(1)}" x2="${markerX.toFixed(1)}" y1="${m.t}" y2="${m.t+ih}" stroke="var(--ink2)" stroke-width="1" stroke-dasharray="3 4" opacity=".8" pointer-events="none"/>`;
-    svg+=`<text class="device-marker-label" x="${labelX.toFixed(1)}" y="${m.t+10}" text-anchor="${anchor}" style="fill:var(--ink2);font-size:9px" pointer-events="none">Garmin Forerunner 265</text>`;
-  }
+  svg+=wellnessEventMarkers({x,L,m,W,ih});
   const averageTooltipMaps=new Map();
   series.forEach(item=>{
     const weeklyPoints=item.weeklyAverage&&state.wellnessShowWeeklyAverage?wellnessWeeklyMeans(item.points):[];
@@ -630,6 +672,7 @@ function wellnessChart(boxId,label,L,series,options={}){
   });
   svg+='</g>';
   box.innerHTML=svg+'</svg>';
+  positionWellnessEventLabels(box);
   return {x,y};
 }
 function wellnessColor(value,greenAbove,orangeAbove){
@@ -770,9 +813,7 @@ function drawCharts(){
   if(!rows.length)return;
   const lt=state.trendWin==='91'?'3-month average':'4-week average';
   ['paceLegTxt','speedLegTxt','strengthLegTxt'].forEach(id=>$(id).textContent=lt);
-  const runs=$('excludeSlowRuns').checked&&runThresholdSeconds!=null?runAll.filter(p=>p.v<runThresholdSeconds):runAll;
-  const rides=$('excludeSlowRides').checked&&rideThresholdKmh!=null?rideAll.filter(p=>p.v>rideThresholdKmh):rideAll;
-  drawWeekly();trend('paceChart',runs,runO);scatter('runHr',runAll,runO);trend('speedChart',rides,rideO);scatter('rideHr',rideAll,rideO);
+  drawWeekly();trend('paceChart',runAll,runO);scatter('runHr',runAll,runO);trend('speedChart',rideAll,rideO);scatter('rideHr',rideAll,rideO);
   const name=$('strengthExercise').value.trim(),nameKey=name.toLocaleLowerCase(),strengthBox=$('strengthChart');
   if(strengthMinKg==null)strengthBox.innerHTML='<div class="empty">Enter a valid minimum weight in kg.</div>';
   else if(!name)strengthBox.innerHTML='<div class="empty">Type or select an exercise from the Hevy CSV.</div>';

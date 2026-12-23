@@ -1,5 +1,5 @@
 // Stel standaardfilters in en laad opgeslagen keuzes voor verborgen sporten.
-const state={page:'training',period:'104',trendPeriod:'104',metric:'h',gran:'w',trendWin:'91',showAverages:true,wellnessShowWeeklyAverage:true,wellnessShowMonthlyAverage:false,wellnessShowRestingHr:true,wellnessShowMaxHr:true,wellnessYAxisScale:{},hide:Object.fromEntries(ORDER.map(g=>[g,!['strength','run','ride'].includes(g)])),heatHide:Object.fromEntries(ORDER.map(g=>[g,false]))};
+const state={page:'training',period:'104',trendPeriod:'104',metric:'h',gran:'w',trendWin:'91',showAverages:true,wellnessShowWeeklyAverage:true,wellnessShowMonthlyAverage:false,wellnessShowRestingHr:true,wellnessShowMaxHr:true,wellnessYAxisScale:{},trendYAxisScale:{},wellnessEvents:[],hide:Object.fromEntries(ORDER.map(g=>[g,!['strength','run','ride'].includes(g)])),heatHide:Object.fromEntries(ORDER.map(g=>[g,false]))};
 if(!['28','91'].includes(state.trendWin))state.trendWin='28';
 // Herstel de verborgen sporten uit de vorige sessie.
 try{
@@ -11,6 +11,100 @@ function save(){try{localStorage.setItem('mt_hide3',JSON.stringify(state.hide));
 
 // Toon een uploadmelding of foutmelding.
 function say(text,err){const m=$('csvMsg');m.hidden=false;m.className='msg'+(err?' err':'');m.textContent=(err?'Niet gelukt: ':'')+text}
+
+const WELLNESS_EVENTS_STORAGE='mt_wellness_events_v1';
+function validWellnessEventDate(value){
+  if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;
+  const date=new Date(value+'T12:00:00');
+  return Number.isFinite(+date)&&ymd(date)===value;
+}
+function nextWellnessEventHue(events){
+  const used=new Set(events.map(event=>event.hue));
+  let hue=0;
+  while(used.has(hue))hue=(hue+137.508)%360;
+  return hue;
+}
+function showWellnessEventError(message){
+  const error=$('wellnessEventError');
+  error.textContent=message;error.hidden=!message;
+}
+function toggleWellnessEvents(){
+  const button=$('wellnessEventsToggle'),panel=$('wellnessEventsPanel');
+  const expanded=button.getAttribute('aria-expanded')==='true';
+  button.setAttribute('aria-expanded',String(!expanded));panel.hidden=expanded;
+}
+function renderWellnessEventList(){
+  $('wellnessEventList').innerHTML=state.wellnessEvents.map(event=>{
+    const dates=event.endDate&&event.endDate!==event.startDate
+      ?`${fmtDate(new Date(event.startDate+'T12:00:00'))} – ${fmtDate(new Date(event.endDate+'T12:00:00'))}`
+      :fmtDate(new Date(event.startDate+'T12:00:00'));
+    return `<li><span><b>${esc(event.label)}</b> · ${esc(dates)}</span><button type="button" class="upload ghost" data-remove-wellness-event="${esc(event.id)}" aria-label="Remove event: ${esc(event.label)}">Remove</button></li>`;
+  }).join('');
+}
+function restoreWellnessEvents(){
+  try{
+    const saved=localStorage.getItem(WELLNESS_EVENTS_STORAGE);
+    if(saved===null)return;
+    const events=JSON.parse(saved);
+    if(!Array.isArray(events)||events.some(event=>
+      !event||typeof event.id!=='string'||!event.id||typeof event.label!=='string'||
+      !event.label.trim()||!validWellnessEventDate(event.startDate)||
+      (event.endDate!==null&&event.endDate!==undefined&&
+        (!validWellnessEventDate(event.endDate)||event.endDate<event.startDate))
+    ))throw new Error('Saved events have an invalid format.');
+    state.wellnessEvents=[];
+    events.forEach(event=>{
+      const hue=Number.isFinite(event.hue)&&event.hue>=0&&event.hue<360&&
+        !state.wellnessEvents.some(existing=>existing.hue===event.hue)
+        ?event.hue:nextWellnessEventHue(state.wellnessEvents);
+      state.wellnessEvents.push({
+        id:event.id,label:event.label.trim(),startDate:event.startDate,endDate:event.endDate||null,hue
+      });
+    });
+    renderWellnessEventList();
+  }catch(error){
+    showWellnessEventError(error instanceof Error&&error.message==='Saved events have an invalid format.'
+      ?error.message:'Browser storage is unavailable; wellness events could not be loaded.');
+  }
+}
+function saveWellnessEvents(events){
+  try{
+    localStorage.setItem(WELLNESS_EVENTS_STORAGE,JSON.stringify(events));
+    return true;
+  }catch(error){
+    showWellnessEventError('Could not save wellness events to this browser.');
+    return false;
+  }
+}
+function syncWellnessEventType(){
+  const isRange=$('wellnessEventType').value==='range',end=$('wellnessEventEnd');
+  $('wellnessEventEndField').hidden=!isRange;end.required=isRange;
+}
+function addWellnessEvent(event){
+  event.preventDefault();
+  const label=$('wellnessEventLabel').value.trim(),startDate=$('wellnessEventStart').value;
+  const isRange=$('wellnessEventType').value==='range',endDate=isRange?$('wellnessEventEnd').value:null;
+  if(!label){showWellnessEventError('Enter an event description.');return}
+  if(!validWellnessEventDate(startDate)||isRange&&!validWellnessEventDate(endDate)){
+    showWellnessEventError('Enter a valid event date.');return;
+  }
+  if(isRange&&endDate<startDate){showWellnessEventError('The end date must be on or after the start date.');return}
+  const events=[...state.wellnessEvents,{
+    id:Date.now().toString(36)+'-'+Math.random().toString(36).slice(2),
+    label,startDate,endDate,hue:nextWellnessEventHue(state.wellnessEvents)
+  }];
+  if(!saveWellnessEvents(events))return;
+  state.wellnessEvents=events;
+  $('wellnessEventForm').reset();syncWellnessEventType();
+  showWellnessEventError('');renderWellnessEventList();drawWellnessCharts();
+}
+function removeWellnessEvent(event){
+  const button=event.target.closest('button[data-remove-wellness-event]');if(!button)return;
+  const events=state.wellnessEvents.filter(item=>item.id!==button.dataset.removeWellnessEvent);
+  if(events.length===state.wellnessEvents.length)return;
+  if(!saveWellnessEvents(events))return;
+  state.wellnessEvents=events;renderWellnessEventList();drawWellnessCharts();
+}
 
 const INTERVALS_KEY_STORAGE='mt_intervals_api_key';
 const GARMIN_STORAGE_KEY='mt_garmin_csv_v1';
@@ -259,6 +353,19 @@ function render(){
 }
 // Koppel de zichtbare filtergroepen aan hun instellingen.
 bind('periodSeg','period');bind('wellnessPeriodSeg','period');bind('trendPeriodSeg','trendPeriod');bind('metricSeg','metric');bind('granSeg','gran');bind('paceWin','trendWin');bind('speedWin','trendWin');bind('strengthWin','trendWin');
+$('wellnessEventsToggle').addEventListener('click',toggleWellnessEvents);
+$('wellnessEventType').addEventListener('change',syncWellnessEventType);
+$('wellnessEventForm').addEventListener('submit',addWellnessEvent);
+$('wellnessEventList').addEventListener('click',removeWellnessEvent);
+syncWellnessEventType();restoreWellnessEvents();
+['paceChart','speedChart'].forEach(chartId=>{
+  const input=$('trendScale-'+chartId),output=$('trendScaleValue-'+chartId);
+  state.trendYAxisScale[chartId]=Number(input.value);
+  input.addEventListener('input',event=>{
+    const value=Number(event.currentTarget.value);
+    state.trendYAxisScale[chartId]=value;output.textContent=value+'%';drawCharts();
+  });
+});
 const pageTabs=[$('trainingTab'),$('wellnessTab')],pagePanels={training:$('trainingPage'),wellness:$('wellnessPage')};
 function activatePage(page,focus=false){
   state.page=page;
@@ -308,10 +415,6 @@ activatePage(state.page);
   });
 });
 $('avgLinesBtn').addEventListener('click',e=>{state.showAverages=!state.showAverages;e.currentTarget.setAttribute('aria-pressed',String(state.showAverages));drawCharts()});
-// Werk de grafieken bij wanneer een drempel of filter verandert.
-['excludeSlowRuns','excludeSlowRides'].forEach(id=>$(id).addEventListener('change',drawCharts));
-$('runPaceThreshold').addEventListener('change',updateRunThreshold);
-$('rideSpeedThreshold').addEventListener('change',updateRideThreshold);
 $('strengthExercise').addEventListener('input',drawCharts);
 $('strengthMinKg').addEventListener('input',updateStrengthThreshold);
 drawHeatLegend();

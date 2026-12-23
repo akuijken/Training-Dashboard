@@ -48,6 +48,19 @@ h1{margin:0;font-size:28px;line-height:1.1;font-weight:700;letter-spacing:-.02em
 .page-tab:focus-visible{outline:2px solid var(--run);outline-offset:2px}
 main[role="tabpanel"]{display:flex;flex-direction:column;gap:16px}
 .wellness-filters{justify-content:space-between}
+.wellness-events{display:flex;flex-direction:column;gap:8px}
+.wellness-events-toggle::after{content:"";display:inline-block;width:7px;height:7px;margin:0 0 3px 9px;border-right:1px solid currentColor;border-bottom:1px solid currentColor;transform:rotate(45deg)}
+.wellness-events-toggle[aria-expanded="true"]::after{margin-bottom:-1px;transform:rotate(225deg)}
+#wellnessEventsPanel:not([hidden]){display:flex;flex-direction:column;gap:8px}
+.year-boundary,.wellness-event-marker{vector-effect:non-scaling-stroke}
+.wellness-event-form{display:flex;flex-wrap:wrap;align-items:end;gap:8px}
+.wellness-event-form label{display:flex;flex-direction:column;gap:4px;color:var(--ink2);font-size:12px}
+.wellness-event-form input,.wellness-event-form select{font:inherit;font-size:13px;min-height:34px;padding:6px 8px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--ink)}
+.wellness-event-form input[type="text"]{width:220px;max-width:100%}
+.wellness-event-error{margin:0;color:var(--other);font-size:12px}
+.wellness-event-list{display:flex;flex-direction:column;gap:6px;margin:0;padding:0;list-style:none}
+.wellness-event-list:empty{display:none}
+.wellness-event-list li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;color:var(--ink2);font-size:12px}
 .wellness-status{min-height:1.4em}
 .wellness-section{display:flex;flex-direction:column;gap:16px}
 .wellness-chart-stack{display:flex;flex-direction:column;gap:20px}

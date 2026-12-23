@@ -28,7 +28,7 @@ const context = {
   document,
   state: {
     period: 'all', wellnessShowWeeklyAverage: true, wellnessShowMonthlyAverage: false,
-    wellnessShowRestingHr: true, wellnessShowMaxHr: true, wellnessYAxisScale: {}
+    wellnessShowRestingHr: true, wellnessShowMaxHr: true, wellnessYAxisScale: {}, wellnessEvents: []
   },
   wellnessLoaded: true,
   wellnessLoading: false,
@@ -38,6 +38,7 @@ vm.createContext(context);
 const scripts = ['js/data.js', 'js/hrv.js', 'js/charts.js']
   .map(file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8'))
   .join('\n');
+const dashboardHtml = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 vm.runInContext(scripts + `
   globalThis.prepareWellnessForTest = records => { WELLNESS = wellnessToRows(records); };
   globalThis.getWellnessForTest = (period, start, end) => wellnessMetrics(
@@ -53,7 +54,7 @@ vm.runInContext(scripts + `
   };
   globalThis.renderWellnessForTest = (records, options={}) => {
     WELLNESS = wellnessToRows(records);wellnessLoaded=true;wellnessLoading=false;wellnessError='';
-    state.period='all';
+    state.period=options.period||'all';state.wellnessEvents=options.events||[];
     state.wellnessShowWeeklyAverage=options.weekly!==false;
     state.wellnessShowMonthlyAverage=!!options.monthly;
     state.wellnessShowRestingHr=options.resting!==false;
@@ -66,6 +67,26 @@ vm.runInContext(scripts + `
       'sleepDurationChart','sleepQualityChart','wellnessHrChart','hrvSwcChart','stepsChart','floorsChart'
     ].map(id=>[id,$(id).innerHTML]));
   };
+  globalThis.positionEventLabelsForTest = labels => positionWellnessEventLabels({ querySelectorAll: () => labels });
+  globalThis.renderTrendChartsForTest = (points, scales) => {
+    const previousRows = rows;
+    rows = points.map(point => ({ d: point.d }));
+    state.trendPeriod = 'all';state.trendWin = '28';state.trendYAxisScale = scales;
+    trend('paceChart', points, runO);trend('speedChart', points, rideO);
+    const charts = { pace: $('paceChart').innerHTML, speed: $('speedChart').innerHTML };
+    rows = previousRows;
+    return charts;
+  };
+  globalThis.renderTrainingYearBoundariesForTest = activities => {
+    const previousRows = rows;
+    rows = activities;state.period = 'all';state.gran = 'w';state.metric = 'h';state.showAverages = false;
+    state.hide = Object.fromEntries(ORDER.map(group => [group, false]));
+    state.heatHide = Object.fromEntries(ORDER.map(group => [group, false]));
+    drawWeekly();drawHeat();
+    const charts = { weekly: $('weeklyChart').innerHTML, heat: $('heatChart').innerHTML };
+    rows = previousRows;
+    return charts;
+  };
 `, context);
 
 const records = [
@@ -74,6 +95,11 @@ const records = [
   { id: '2025-03-01', steps: 8000, restingHR: 52, sleepSecs: 28800, customMetric: 3.5 },
   { id: 'invalid', steps: 1000 }
 ];
+
+test('Events starts collapsed and its button controls the event form', () => {
+  assert.match(dashboardHtml, /<button type="button"[^>]*id="wellnessEventsToggle"[^>]*aria-expanded="false"[^>]*aria-controls="wellnessEventsPanel">Events<\/button>/);
+  assert.match(dashboardHtml, /<div id="wellnessEventsPanel" hidden>/);
+});
 
 test('wellness responses keep numeric measurements and exclude metadata and nulls', () => {
   context.prepareWellnessForTest(records);
@@ -180,11 +206,97 @@ test('sleep-quality average segments use the requested threshold colors', () => 
   ]);
 });
 
-test('all wellness charts mark May 2026 and label the device', () => {
-  const charts = context.renderWellnessForTest(chartRecords(600));
+test('all wellness charts show saved single-date and range events without the default device line', () => {
+  const charts = context.renderWellnessForTest(chartRecords(), { events: [
+    { id: 'event-1', label: 'Race & recovery', startDate: '2025-01-03', endDate: null },
+    { id: 'event-2', label: 'Training camp', startDate: '2025-01-05', endDate: '2025-01-07' }
+  ] });
   Object.values(charts).forEach(chart => {
-    assert.match(chart, /class="device-marker" data-date="2026-05-01"/);
-    assert.match(chart, /Garmin Forerunner 265/);
+    assert.equal((chart.match(/class="wellness-event-marker"/g) || []).length, 3);
+    const hues = [...chart.matchAll(/class="wellness-event-marker"[^>]*data-event-hue="([^"]+)"/g)]
+      .map(match => match[1]);
+    assert.equal(new Set(hues).size, 2);
+    assert.match(chart, /data-event-id="event-1" data-event-date="2025-01-03"/);
+    assert.match(chart, /data-event-id="event-2" data-event-date="2025-01-05" data-event-part="start"/);
+    assert.match(chart, /data-event-id="event-2" data-event-date="2025-01-07" data-event-part="end"/);
+    assert.match(chart, /class="wellness-event-range" data-event-id="event-2"[^>]*fill="hsla\(/);
+    assert.match(chart, /class="wellness-event-label"[^>]*style="fill:hsl\(/);
+    assert.match(chart, /Race &amp; recovery/);
+    assert.doesNotMatch(chart, /Garmin Forerunner 265|device-marker/);
+  });
+});
+
+test('wellness event labels stay at the top unless their measured widths overlap', () => {
+  const makeLabel = (x, width, anchor='start') => {
+    const attrs = { x: String(x), y: '26', 'data-base-y': '26', 'text-anchor': anchor };
+    return {
+      textContent: 'event label',
+      getAttribute: name => attrs[name],
+      setAttribute: (name, value) => { attrs[name] = value; },
+      getComputedTextLength: () => width,
+      attrs
+    };
+  };
+  const labels = [
+    makeLabel(100, 60),
+    makeLabel(150, 25),
+    makeLabel(175, 20),
+    makeLabel(150, 30, 'end')
+  ];
+  context.positionEventLabelsForTest(labels);
+  assert.deepEqual(labels.map(label => label.attrs.y), ['26', '37', '26', '48']);
+});
+
+test('wellness event markers outside the selected period are hidden', () => {
+  const chart = context.renderWellnessForTest(chartRecords(), {
+    period: '4', events: [{ id: 'old-event', label: 'Old event', startDate: '2024-12-28', endDate: null }]
+  }).sleepDurationChart;
+  assert.doesNotMatch(chart, /wellness-event-marker/);
+});
+
+test('pace and speed y-axis ranges zoom independently without excluding data', () => {
+  const points = Array.from({ length: 12 }, (_, index) => {
+    const v = 300 + index * 8;
+    return {
+      d: new Date(2025, 0, index + 1, 12), v, km: 5, sec: v * 5, title: `Workout ${index}`
+    };
+  });
+  const getPointSpread = chart => {
+    const values = [...chart.matchAll(/<circle cx="[^"]+" cy="([0-9.]+)" r="4"/g)]
+      .map(match => Number(match[1]));
+    return Math.max(...values) - Math.min(...values);
+  };
+  const full = context.renderTrendChartsForTest(points, { paceChart: 100, speedChart: 100 });
+  const zoomed = context.renderTrendChartsForTest(points, { paceChart: 40, speedChart: 100 });
+  assert.ok(getPointSpread(zoomed.pace) > getPointSpread(full.pace));
+  assert.equal(getPointSpread(zoomed.speed), getPointSpread(full.speed));
+  assert.equal((zoomed.pace.match(/r="4"/g) || []).length, points.length);
+  assert.match(zoomed.pace, /clip-path="url\(#paceChart-plot-clip\)"/);
+});
+
+test('wellness events remain visible when an individual chart has no readings', () => {
+  const records = chartRecords().map(record => ({ ...record, hrv: null }));
+  const chart = context.renderWellnessForTest(records, {
+    events: [{ id: 'event-1', label: 'Race', startDate: '2025-01-03', endDate: null }]
+  }).hrvSwcChart;
+  assert.match(chart, /wellness-event-marker/);
+  assert.match(chart, /No HRV readings available in this period/);
+});
+
+test('year boundaries are stronger in wellness, volume, and calendar charts', () => {
+  const wellness = context.renderWellnessForTest([
+    { id: '2024-12-30', sleepSecs: 25000 },
+    { id: '2025-01-03', sleepSecs: 26000 }
+  ]).sleepDurationChart;
+  const activity = (date, sec) => ({
+    d: new Date(date + 'T12:00:00'), g: 'run', sec, km: 5, kcal: 400, type: 'Run', title: 'Run'
+  });
+  const training = context.renderTrainingYearBoundariesForTest([
+    activity('2024-12-30', 3600), activity('2025-01-03', 3600)
+  ]);
+  [wellness, training.weekly, training.heat].forEach(chart => {
+    assert.match(chart, /class="year-boundary"/);
+    assert.match(chart, /stroke="var\(--ink2\)" stroke-width="1\.5"/);
   });
 });
 

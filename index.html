@@ -119,11 +119,10 @@
         </div>
         <div class="filters">
           <div class="legend"><span><i style="background:var(--run);border-radius:50%"></i>Workout</span><span><i class="ln" style="background:var(--ink)"></i><span id="paceLegTxt">4-week average</span></span></div>
-          <label class="threshold"><input type="checkbox" id="excludeSlowRuns">Exclude pace ≥</label>
-          <label class="sr-only" for="runPaceThreshold">Run pace threshold in minutes per kilometer</label>
-          <input class="threshold-value" type="text" id="runPaceThreshold" value="6:30" inputmode="numeric" pattern="[0-9]{1,2}:[0-5][0-9]" aria-describedby="runThresholdError">
-          <span class="note">min/km</span>
-          <span class="threshold-error" id="runThresholdError" role="alert" hidden>Enter pace as m:ss, for example 6:30.</span>
+            <label class="wellness-y-scale">Y-axis range
+              <input type="range" id="trendScale-paceChart" min="20" max="100" step="5" value="100" aria-label="Running pace y-axis range">
+              <output id="trendScaleValue-paceChart" for="trendScale-paceChart">100%</output>
+            </label>
           <div class="seg" role="group" aria-label="Trend line average" id="paceWin"><button type="button" data-v="28">4 weeks</button><button type="button" data-v="91">3 months</button></div>
         </div>
       </div>
@@ -152,11 +151,10 @@
         </div>
         <div class="filters">
           <div class="legend"><span><i style="background:var(--ride);border-radius:50%"></i>Ride</span><span><i class="ln" style="background:var(--ink)"></i><span id="speedLegTxt">4-week average</span></span></div>
-          <label class="threshold"><input type="checkbox" id="excludeSlowRides">Exclude speed ≤</label>
-          <label class="sr-only" for="rideSpeedThreshold">Cycling speed threshold in kilometers per hour</label>
-          <input class="threshold-value" type="number" id="rideSpeedThreshold" value="28" min="0" max="100" step="0.1" required aria-describedby="rideThresholdError">
-          <span class="note">km/h</span>
-          <span class="threshold-error" id="rideThresholdError" role="alert" hidden>Enter a valid speed in km/h.</span>
+            <label class="wellness-y-scale">Y-axis range
+              <input type="range" id="trendScale-speedChart" min="20" max="100" step="5" value="100" aria-label="Cycling speed y-axis range">
+              <output id="trendScaleValue-speedChart" for="trendScale-speedChart">100%</output>
+            </label>
           <div class="seg" role="group" aria-label="Trend line average" id="speedWin"><button type="button" data-v="28">4 weeks</button><button type="button" data-v="91">3 months</button></div>
         </div>
       </div>
@@ -217,6 +215,32 @@
   </main>
 
   <main id="wellnessPage" role="tabpanel" aria-labelledby="wellnessTab" hidden>
+    <section class="wellness-events" aria-labelledby="wellnessEventsTitle">
+      <button type="button" class="upload ghost wellness-events-toggle" id="wellnessEventsToggle" aria-expanded="false" aria-controls="wellnessEventsPanel">Events</button>
+      <div id="wellnessEventsPanel" hidden>
+        <p class="note">Add a date or date range to mark it on all wellness charts. Events are saved in this browser.</p>
+        <form class="wellness-event-form" id="wellnessEventForm">
+          <label>Event
+            <input type="text" id="wellnessEventLabel" maxlength="120" required>
+          </label>
+          <label>When
+            <select id="wellnessEventType">
+              <option value="date">One date</option>
+              <option value="range">Date range</option>
+            </select>
+          </label>
+          <label>Date
+            <input type="date" id="wellnessEventStart" required>
+          </label>
+          <label id="wellnessEventEndField" hidden>End date
+            <input type="date" id="wellnessEventEnd">
+          </label>
+          <button type="submit" class="upload">Add event</button>
+        </form>
+        <p class="wellness-event-error" id="wellnessEventError" role="alert" hidden></p>
+        <ul class="wellness-event-list" id="wellnessEventList" aria-label="Saved wellness events"></ul>
+      </div>
+    </section>
     <div class="filters wellness-filters">
       <div class="seg" role="group" aria-label="Period" id="wellnessPeriodSeg">
         <button type="button" data-v="4" title="Last 4 weeks">1 month</button>
